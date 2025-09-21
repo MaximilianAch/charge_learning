@@ -1,0 +1,46 @@
+Geometry = GenFormat {
+<<< "GEOMETRY_FILE"
+}
+
+Driver = {}
+
+Hamiltonian = DFTB {
+  Scc = Yes
+  SlaterKosterFiles {
+    O-O = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/O-O.skf"
+    O-H = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/O-H.skf"
+    H-O = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/H-O.skf"
+    H-H = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/H-H.skf"
+    C-C = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/C-C.skf"
+    C-H = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/C-H.skf"
+    H-C = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/H-C.skf"
+    C-O = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/C-O.skf"
+    O-C = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/O-C.skf"
+    N-N = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/N-N.skf"
+    N-H = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/N-H.skf"
+    H-N = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/H-N.skf"
+    N-C = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/N-C.skf"
+    C-N = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/C-N.skf"
+    N-O = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/N-O.skf"
+    O-N = "/home/achmaxim/general_dftbplus/recipes/slakos/mio-ext/O-N.skf"
+  }
+  MaxAngularMomentum {
+    C = "p"
+    N = "p"
+    O = "p"
+    H = "s"
+  }
+}
+
+Analysis {
+  CalculateForces = Yes
+}
+
+Options {
+  WriteResultsTag = Yes
+  WriteChargesAsText = Yes
+}
+
+ParserOptions {
+  ParserVersion = 13
+}
