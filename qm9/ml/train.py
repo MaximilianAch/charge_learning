@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import numpy as np
+import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from krr import CustomKernelRidge
@@ -137,4 +138,51 @@ for i in range(10):
 
 print("\nSOAP-based charge prediction model trained successfully!")
 print(f"Dataset size: {subset_size} molecules")
-print(f"SOAP parameters: r_cut=4.0, n_max=6, l_max=4 (reduced for memory efficiency)")
+print(f"SOAP parameters: r_cut={soap_r_cut}, n_max={soap_n_max}, l_max={soap_l_max}")
+
+print("\n=== Creating Prediction Plot ===")
+# Create true vs predicted scatter plot
+plt.figure(figsize=(10, 8))
+
+# Sample subset for plotting if too many points
+n_plot = min(5000, len(y_val_flat))
+if len(y_val_flat) > n_plot:
+    plot_indices = np.random.choice(len(y_val_flat), n_plot, replace=False)
+    y_true_plot = y_val_flat[plot_indices]
+    y_pred_plot = y_pred_val[plot_indices]
+else:
+    y_true_plot = y_val_flat
+    y_pred_plot = y_pred_val
+
+# Create scatter plot
+plt.scatter(y_true_plot, y_pred_plot, alpha=0.4, s=10, edgecolors='none')
+
+# Calculate data range for axis limits
+min_val = min(np.min(y_true_plot), np.min(y_pred_plot))
+max_val = max(np.max(y_true_plot), np.max(y_pred_plot))
+margin = 0.05 * (max_val - min_val)  # 5% margin
+
+# Perfect prediction line (extended to cover full plot range including margin)
+line_min = min_val - margin
+line_max = max_val + margin
+plt.plot([line_min, line_max], [line_min, line_max], 'r--', linewidth=1, label='Perfect Prediction')
+
+# Add labels and title
+plt.xlabel('True Charges', fontsize=12)
+plt.ylabel('Predicted Charges', fontsize=12)
+plt.title(f'SOAP + KRR Charge Prediction\nMAE: {mae:.4f}, RMSE: {rmse:.4f}', fontsize=14)
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Make plot square with equal x and y axis scales
+plt.xlim(line_min, line_max)
+plt.ylim(line_min, line_max)
+plt.gca().set_aspect('equal', adjustable='box')
+plt.tight_layout()
+
+# Save plot
+plot_filename = f'/home/achmaxim/Research/charge_learning/qm9/ml/predictions.png'
+plt.savefig(plot_filename, dpi=300, bbox_inches='tight')
+print(f"Plot saved to: {plot_filename}")
+
+plt.show()
