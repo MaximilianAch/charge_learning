@@ -8,6 +8,7 @@
 # DFTB+ calculation directories (too many files)
 qm9/calcs/
 qm9/3ob/
+manual.pdf
 
 # Python
 __pycache__/
