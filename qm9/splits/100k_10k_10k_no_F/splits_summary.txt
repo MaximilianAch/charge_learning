@@ -1,0 +1,26 @@
+QM9 Dataset Splits Summary
+=========================
+
+Total molecules in dataset: 133885
+Molecules with fluorine (excluded): 2163
+Molecules without fluorine: 131722
+Available molecules for splitting: 131722
+Random seed used: 42
+Exclude fluorine: True
+
+Split sizes:
+  Training:   100000 molecules (75.9%)
+  Validation:  10000 molecules (7.6%)
+  Test:        10000 molecules (7.6%)
+  Used:       120000 molecules (91.1%)
+  Unused:      11722 molecules (8.9%)
+
+Molecule ID ranges:
+  Training:   1 - 133884
+  Validation: 15 - 133883
+  Test:       3 - 133850
+
+Files created:
+  /home/achmaxim/Research/charge_learning/qm9/splits/100k_10k_10k_no_F/qm9_splits.pkl (Python pickle format)
+  /home/achmaxim/Research/charge_learning/qm9/splits/100k_10k_10k_no_F/qm9_splits.npz (NumPy compressed format)
+  /home/achmaxim/Research/charge_learning/qm9/splits/100k_10k_10k_no_F/splits_summary.txt (this summary)
