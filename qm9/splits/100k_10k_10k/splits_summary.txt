@@ -1,0 +1,22 @@
+QM9 Dataset Splits Summary
+=========================
+
+Total molecules in dataset: 133885
+Random seed used: 42
+
+Split sizes:
+  Training:   100000 molecules (74.7%)
+  Validation:  10000 molecules (7.5%)
+  Test:        10000 molecules (7.5%)
+  Used:       120000 molecules (89.6%)
+  Unused:      13885 molecules (10.4%)
+
+Molecule ID ranges:
+  Training:   1 - 133884
+  Validation: 15 - 133879
+  Test:       6 - 133885
+
+Files created:
+  /home/achmaxim/Research/charge_learning/qm9/splits/data_splits/qm9_splits.pkl (Python pickle format)
+  /home/achmaxim/Research/charge_learning/qm9/splits/data_splits/qm9_splits.npz (NumPy compressed format)
+  /home/achmaxim/Research/charge_learning/qm9/splits/data_splits/splits_summary.txt (this summary)
