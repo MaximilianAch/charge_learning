@@ -10,6 +10,9 @@ qm9/calcs/
 qm9/3ob/
 manual.pdf
 
+# ML models
+*.pkl
+
 # Python
 __pycache__/
 *.py[cod]
