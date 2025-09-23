@@ -38,9 +38,9 @@ use_full_splits = True  # Set to False to use subset for testing
 subset_size = 1000  # Only used if use_full_splits is False
 
 # Subset parameters for splits (None means use full split)
-train_subset = 37500  # e.g., 5000 to use first 5000 training samples
+train_subset = 37500  # e.g., 5000 to use first 5000 training samples ### 37500
 val_subset = 1000    # e.g., 1000 to use first 1000 validation samples
-test_subset = 1000   # e.g., 1000 to use first 1000 test samples
+test_subset = None   # Use full test split for production run
 
 # SOAP parameters - include all species for environmental information
 soap_r_cut = 6.0
@@ -287,6 +287,70 @@ with open(model_filename, 'wb') as f:
     }, f)
 
 print(f"\nModel saved to: {model_filename}")
+
+# === TEST PREDICTIONS ===
+print(f"\n=== Making predictions on test set ===")
+
+# Filter test data for oxygen atoms
+test_filtered = filter_molecular_data_by_element(
+    X_coords_test, X_elements_test, y_charges_test, n_atoms_test, TARGET_ELEMENT
+)
+
+print(f"Test data filtered: {len(test_filtered['coordinates'])} molecules containing {TARGET_ELEMENT}")
+
+if len(test_filtered['coordinates']) > 0:
+    # Convert to ASE atoms
+    atoms_test = convert_to_ase_atoms_element_specific(
+        test_filtered['coordinates'], test_filtered['elements'], TARGET_ELEMENT
+    )
+
+    # Calculate SOAP features for test set
+    soap_test = calculate_soap_features_parallel(atoms_test, test_filtered['n_atoms'], n_jobs=32)
+    print(f"Test SOAP calculation complete.")
+
+    # Extract oxygen-specific features and targets
+    X_test_O, y_test_O = extract_element_features_and_targets(
+        soap_test, test_filtered['elements'], test_filtered['charges'], test_filtered['n_atoms'], TARGET_ELEMENT
+    )
+
+    print(f"Test data: {X_test_O.shape} features -> {y_test_O.shape} charges")
+
+    # Make predictions
+    y_pred_test_O = model.predict(X_test_O)
+
+    # Evaluate test performance
+    test_mae = mean_absolute_error(y_test_O, y_pred_test_O)
+    test_rmse = np.sqrt(mean_squared_error(y_test_O, y_pred_test_O))
+
+    print(f"\nTest Set Evaluation:")
+    print(f"Test MAE: {test_mae:.4f}")
+    print(f"Test RMSE: {test_rmse:.4f}")
+
+    # Save test predictions with molecular context
+    test_predictions = {
+        'element': TARGET_ELEMENT,
+        'test_predictions': y_pred_test_O,
+        'test_targets': y_test_O,
+        'test_mae': test_mae,
+        'test_rmse': test_rmse,
+        'molecular_data': {
+            'coordinates': test_filtered['coordinates'],
+            'elements': test_filtered['elements'],
+            'n_atoms': test_filtered['n_atoms']
+        }
+    }
+
+    # Save test predictions
+    test_pred_filename = f'/home/achmaxim/Research/charge_learning/qm9/ml/test_split_preds/test_predictions_{TARGET_ELEMENT}.pkl'
+    os.makedirs(os.path.dirname(test_pred_filename), exist_ok=True)
+    with open(test_pred_filename, 'wb') as f:
+        pickle.dump(test_predictions, f)
+
+    print(f"Test predictions saved to: {test_pred_filename}")
+
+    # Clean up test data
+    del atoms_test, soap_test, X_test_O, y_test_O, y_pred_test_O
+    gc.collect()
 
 print(f"\n{TARGET_ELEMENT}-based charge prediction model trained successfully!")
 if use_full_splits:
