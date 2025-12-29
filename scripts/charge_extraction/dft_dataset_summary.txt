@@ -1,0 +1,22 @@
+QM9 DFT (FHI-aims) Mulliken Charges Dataset Summary
+====================================================
+
+Number of molecules: 2847
+Elements found: ['C', 'H', 'N', 'O']
+Max atoms per molecule: 29
+Average atoms per molecule: 20.6
+Min atoms per molecule: 5
+Max atoms per molecule: 29
+
+Charge statistics:
+  Total charges: 58586
+  Mean charge: -0.000001
+  Std charge: 0.141645
+  Min charge: -0.558500
+  Max charge: 0.341060
+
+Element mapping:
+  C: 0
+  H: 1
+  N: 2
+  O: 3

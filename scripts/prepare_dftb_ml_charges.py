@@ -9,27 +9,34 @@ initial charges for DFTB+ calculations.
 import numpy as np
 import pickle
 import sys
-import os
 from pathlib import Path
 
-# Add the splits and dftb_inp_template directories to the path
-sys.path.append('/home/achmaxim/Research/charge_learning/qm9/splits')
-sys.path.append('/home/achmaxim/Research/charge_learning/qm9/ml/dftb_inp_template')
+# # Add the splits and dftb_inp_template directories to the path
+sys.path.append('/home/achmaxim/Research/charge_learning/data/qm9/data_splits')
+
+param_label = "mio" # DFTB calculation parameterization
+param_label_ml = "DFT" # ML charges
+# params = [['mio', '3ob'], ['3ob', 'mio'], ['mio', 'PTBP'], ['PTBP', 'mio'], ['3ob', 'PTBP'], ['PTBP', '3ob'], ['3ob', '3ob'], ['PTBP', 'PTBP'], ['mio', 'mio']]
+# for param_label, param_label_ml in params:
 
 from create_data_splits import get_split_data
-from create_dftb_inp import create_dftb_input
+if param_label_ml == 'DFT':
+    from create_dftb_inp_fromDFTchgs import create_dftb_input
+else:
+    from create_dftb_inp import create_dftb_input
 
 
-def load_element_predictions(predictions_dir='/home/achmaxim/Research/charge_learning/qm9/ml/test_split_preds'):
+def load_element_predictions(param_label_ml):
     """
     Load element-specific test predictions.
 
     Args:
-        predictions_dir: Directory containing element prediction files
+        param_label_ml: Directory containing element prediction files
 
     Returns:
         dict: Dictionary with element symbols as keys and prediction data as values
     """
+    predictions_dir=f'/home/achmaxim/Research/charge_learning/data/qm9/test_split_preds/{param_label_ml}'
     predictions = {}
     predictions_path = Path(predictions_dir)
 
@@ -215,7 +222,7 @@ def calculate_statistics(molecular_results):
     }
 
 
-def save_combined_predictions(molecular_results, output_dir='/home/achmaxim/Research/charge_learning/qm9/ml/calcs', create_dftb_inputs=True):
+def save_combined_predictions(molecular_results, param_label, param_label_ml, create_dftb_inputs=True):
     """
     Save combined molecular predictions.
 
@@ -224,11 +231,15 @@ def save_combined_predictions(molecular_results, output_dir='/home/achmaxim/Rese
         output_dir: Directory to save results
         create_dftb_inputs: Whether to create DFTB+ input files for all molecules
     """
+    if param_label_ml == param_label:
+        output_dir=f'/home/achmaxim/Research/charge_learning/data/qm9/calcs_chgml/calcs_{param_label}'
+    else:
+        output_dir=f'/home/achmaxim/Research/charge_learning/data/qm9/calcs_chgml/calcs_{param_label}_{param_label_ml}chg'
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
     # Save as pickle
-    pickle_file = output_path / 'molecular_predictions.pkl'
+    pickle_file = output_path / f'predictions_{param_label_ml}.pkl'
     with open(pickle_file, 'wb') as f:
         pickle.dump(molecular_results, f)
     print(f"Saved molecular predictions to {pickle_file}")
@@ -248,9 +259,9 @@ def save_combined_predictions(molecular_results, output_dir='/home/achmaxim/Rese
         f.write("Element-wise statistics:\n")
         for element, elem_stats in stats['element_stats'].items():
             f.write(f"  {element}: {elem_stats['count']} atoms, "
-                   f"MAE={elem_stats['mae']:.6f}, RMSE={elem_stats['rmse']:.6f}\n")
+                f"MAE={elem_stats['mae']:.6f}, RMSE={elem_stats['rmse']:.6f}\n")
             f.write(f"     Mean predicted: {elem_stats['mean_predicted']:.6f}, "
-                   f"Mean true: {elem_stats['mean_true']:.6f}\n")
+                f"Mean true: {elem_stats['mean_true']:.6f}\n")
 
     print(f"Saved summary to {summary_file}")
 
@@ -310,7 +321,7 @@ def create_batch_scripts(dftb_dir, molecular_results):
 
     print(f"Created batch processing files:")
     print(f"  Molecule list: {mol_list_file}")
-    print(f"  Usage: python run_batched_ml_dftb.py --dftb-dir {dftb_dir} --num-processes [N]")
+    print(f"  Usage: python run_ml_dftb_parallel.py --dftb-dir {dftb_dir} --num-processes [N]")
 
 
 def main():
@@ -319,19 +330,19 @@ def main():
 
     parser = argparse.ArgumentParser(description='Combine ML predictions and prepare DFTB+ input files')
     parser.add_argument('--skip-input-generation', action='store_true',
-                       help='Skip DFTB+ input generation (only combine predictions)')
+                    help='Skip DFTB+ input generation (only combine predictions)')
 
     args = parser.parse_args()
 
     print("Loading element-specific test predictions...")
-    element_predictions = load_element_predictions()
+    element_predictions = load_element_predictions(param_label_ml)
 
     if not element_predictions:
         print("No element predictions found. Run training scripts first.")
         return
 
     print("Loading test data...")
-    test_data = get_split_data('test', split_dir='100k_10k_10k_no_F')
+    test_data = get_split_data('test', param_label=param_label, split_dir='100k_10k_10k_no_F')
 
     print("Combining element predictions into molecular charges...")
     molecular_results = combine_element_predictions(element_predictions, test_data)
@@ -342,7 +353,7 @@ def main():
 
     print("Saving combined predictions...")
     create_inputs = not args.skip_input_generation
-    output_path, stats = save_combined_predictions(molecular_results, create_dftb_inputs=create_inputs)
+    output_path, stats = save_combined_predictions(molecular_results, param_label, param_label_ml, create_dftb_inputs=create_inputs)
 
     print(f"\n=== Final Results ===")
     print(f"Successfully combined predictions for {stats['total_molecules']} molecules")
@@ -353,7 +364,7 @@ def main():
 
     if create_inputs:
         print(f"\nTo run DFTB+ calculations, use:")
-        print(f"  python run_batched_ml_dftb.py --dftb-dir {output_path}")
+        print(f"  python run_ml_dftb_parallel.py --dftb-dir {output_path}")
 
 
 if __name__ == "__main__":

@@ -6,17 +6,20 @@ This script trains a SOAP + Kernel Ridge Regression model specifically for predi
 DFTB charges of hydrogen atoms in QM9 molecules. The model is trained only on hydrogen
 atoms but uses the full molecular environment for SOAP descriptors.
 """
+# param_labels = ['3ob', 'mio', 'PTBP', 'DFT']
+# for param_label in param_labels:
+param_label = 'DFT'
 import numpy as np
 import matplotlib.pyplot as plt
 import sys
 import os
 import pickle
 import gc
-from sklearn.metrics import mean_absolute_error, mean_squared_error
 import psutil
+from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import train_test_split
-from krr import CustomKernelRidge
 from ase import Atoms
+from krr import CustomKernelRidge
 from dscribe.descriptors import SOAP
 from element_utils import (
     filter_atoms_by_element,
@@ -27,7 +30,7 @@ from element_utils import (
 )
 
 # Add the splits directory to the path to import the data splitting functions
-sys.path.append('/home/achmaxim/Research/charge_learning/qm9/splits')
+sys.path.append('/home/achmaxim/Research/charge_learning/data/qm9/data_splits')
 from create_data_splits import get_split_data
 
 def print_memory_usage(stage=""):
@@ -39,6 +42,8 @@ def print_memory_usage(stage=""):
 
 # Target element
 TARGET_ELEMENT = 'H'
+# param_label = '3ob'
+print(param_label)
 
 # Hyperparameters
 seed = 42
@@ -46,8 +51,18 @@ use_full_splits = True  # Set to False to use subset for testing
 subset_size = 1000  # Only used if use_full_splits is False
 
 # Subset parameters for splits (None means use full split)
-train_subset = 5700  # e.g., 5000 to use first 5000 training samples ### 5700
-val_subset = 1000    # e.g., 1000 to use first 1000 validation samples
+if TARGET_ELEMENT == 'H':
+    train_subset = 5700  # e.g., 5000 to use first 5000 training samples ### 5700
+    val_subset = 1000    # e.g., 1000 to use first 1000 validation samples
+elif TARGET_ELEMENT == 'C':
+    train_subset = 8000 ### 8000
+    val_subset = int(1000 * 1.46)
+elif TARGET_ELEMENT == 'N':
+    train_subset = 50000 ### 50000
+    val_subset = int(1000 * 9.02) 
+elif TARGET_ELEMENT == 'O':
+    train_subset = 37500 ### 37500
+    val_subset = int(1000 * 6.59)
 test_subset = None   # Use full test split for production run
 
 # SOAP parameters - include all species for environmental information
@@ -56,7 +71,7 @@ soap_n_max = 8
 soap_l_max = 6
 
 # KRR parameters
-krr_lambda = 1e-3    # regularization parameter
+krr_lambda = 1e-6    # regularization parameter
 krr_sigma = 1e-6     # RBF kernel sigma parameter
 krr_kernel = 'rbf'   # kernel type: 'rbf' or 'linear'
 
@@ -77,11 +92,11 @@ print("\nLoading dataset with proper train/val/test splits...")
 if use_full_splits:
     # Use the predefined splits from the splits directory
     print("Loading training split (100k molecules)...")
-    train_data = get_split_data('train', split_dir='100k_10k_10k_no_F')
+    train_data = get_split_data('train', param_label=param_label, split_dir='100k_10k_10k_no_F')
     print("Loading validation split (10k molecules)...")
-    val_data = get_split_data('val', split_dir='100k_10k_10k_no_F')
+    val_data = get_split_data('val', param_label=param_label, split_dir='100k_10k_10k_no_F')
     print("Loading test split (10k molecules)...")
-    test_data = get_split_data('test', split_dir='100k_10k_10k_no_F')
+    test_data = get_split_data('test', param_label=param_label, split_dir='100k_10k_10k_no_F')
 
     # Extract data arrays
     X_coords_train = train_data['all_coordinates']
@@ -126,7 +141,7 @@ if use_full_splits:
 else:
     # Fallback to subset for testing
     print(f"Using subset of {subset_size} molecules for proof of concept")
-    data = np.load('/home/achmaxim/Research/charge_learning/qm9/data_processing/qm9_charges_dataset.npz', allow_pickle=True)
+    data = np.load(f'/home/achmaxim/Research/charge_learning/scripts/charge_extraction/npzs/qm9_charges_dataset_{param_label}.npz', allow_pickle=True)
 
     # Get variable-length arrays (no padding)
     X_coords = data['all_coordinates'][:subset_size]
@@ -201,17 +216,17 @@ def calculate_soap_features_parallel(atoms_list, n_atoms_list, n_jobs=-1):
     print(f"Processing {len(valid_atoms)} valid molecules...")
 
     # Use parallel processing in SOAP calculation
-    all_features = soap_desc.create(valid_atoms, centers_list, n_jobs=32)
+    all_features = soap_desc.create(valid_atoms, centers_list, n_jobs=70)
 
     return all_features
 
 print("\n=== Calculating SOAP features ===")
 # Calculate SOAP features using parallel processing
-soap_train = calculate_soap_features_parallel(atoms_train, n_atoms_train_filt, n_jobs=32)
+soap_train = calculate_soap_features_parallel(atoms_train, n_atoms_train_filt, n_jobs=70)
 print(f"Training SOAP calculation complete.")
 print_memory_usage("after training SOAP")
 
-soap_val = calculate_soap_features_parallel(atoms_val, n_atoms_val_filt, n_jobs=32)
+soap_val = calculate_soap_features_parallel(atoms_val, n_atoms_val_filt, n_jobs=70)
 print(f"Validation SOAP calculation complete.")
 print_memory_usage("after validation SOAP")
 
@@ -317,7 +332,7 @@ try:
         print(f"  Pred: {y_pred_val_H[i]:.3f}, True: {y_val_H[i]:.3f}")
 
     # Save the model
-    model_filename = f'/home/achmaxim/Research/charge_learning/qm9/ml/models/krr_model_{TARGET_ELEMENT}.pkl'
+    model_filename = f'/home/achmaxim/Research/charge_learning/data/qm9/models/models_{param_label}/soap/krr_model_{TARGET_ELEMENT}.pkl'
     with open(model_filename, 'wb') as f:
         pickle.dump({
             'model': model,
@@ -361,7 +376,7 @@ try:
         )
 
         # Calculate SOAP features for test set
-        soap_test = calculate_soap_features_parallel(atoms_test, test_filtered['n_atoms'], n_jobs=32)
+        soap_test = calculate_soap_features_parallel(atoms_test, test_filtered['n_atoms'], n_jobs=70)
         print(f"Test SOAP calculation complete.")
 
         # Extract hydrogen-specific features and targets
@@ -397,7 +412,7 @@ try:
         }
 
         # Save test predictions
-        test_pred_filename = f'/home/achmaxim/Research/charge_learning/qm9/ml/test_split_preds/test_predictions_{TARGET_ELEMENT}.pkl'
+        test_pred_filename = f'/home/achmaxim/Research/charge_learning/data/qm9/test_split_preds/{param_label}/test_predictions_{TARGET_ELEMENT}.pkl'
         os.makedirs(os.path.dirname(test_pred_filename), exist_ok=True)
         with open(test_pred_filename, 'wb') as f:
             pickle.dump(test_predictions, f)
@@ -445,9 +460,17 @@ try:
         plt.plot([line_min, line_max], [line_min, line_max], 'r--', linewidth=1, label='Perfect Prediction')
 
         # Add labels and title
-        plt.xlabel(f'True {TARGET_ELEMENT} Charges', fontsize=12)
-        plt.ylabel(f'Predicted {TARGET_ELEMENT} Charges', fontsize=12)
-        plt.title(f'SOAP + KRR {TARGET_ELEMENT} Charge Prediction\nMAE: {mae:.4f}, RMSE: {rmse:.4f}', fontsize=14)
+        plt.xlabel(f'True {TARGET_ELEMENT} Charges', fontsize=20)
+        plt.ylabel(f'Predicted {TARGET_ELEMENT} Charges', fontsize=20)
+        if TARGET_ELEMENT == 'H':
+            FULL_TARGET_ELEMENT = 'Hydrogen'
+        elif TARGET_ELEMENT == 'C':
+            FULL_TARGET_ELEMENT = 'Carbon'
+        elif TARGET_ELEMENT == 'O':
+            FULL_TARGET_ELEMENT = 'Oxygen'
+        elif TARGET_ELEMENT == 'N':
+            FULL_TARGET_ELEMENT = 'Nitrogen'
+        plt.title(f'SOAP + KRR {FULL_TARGET_ELEMENT}\nMAE: {mae:.4f}, RMSE: {rmse:.4f}', fontsize=22)
         plt.legend()
         plt.grid(True, alpha=0.3)
 
@@ -459,23 +482,23 @@ try:
 
         # Save plot
         if use_full_splits:
-            plot_filename = f'/home/achmaxim/Research/charge_learning/qm9/ml/plots/predictions_{TARGET_ELEMENT}_full_splits.png'
+            plot_filename = f'/home/achmaxim/Research/charge_learning/data/qm9/true_vs_pred_plt/predictions_{TARGET_ELEMENT}_full_splits_{param_label}.png'
         else:
-            plot_filename = f'/home/achmaxim/Research/charge_learning/qm9/ml/plots/predictions_{TARGET_ELEMENT}_subset_{subset_size}.png'
+            plot_filename = f'/home/achmaxim/Research/charge_learning/data/qm9/true_vs_pred_plt/predictions_{TARGET_ELEMENT}_subset_{subset_size}_{param_label}.png'
         plt.savefig(plot_filename, dpi=300, bbox_inches='tight')
         print(f"Plot saved to: {plot_filename}")
 
         plt.show()
 
 except MemoryError as e:
-    print(f"\n❌ MEMORY ERROR: {e}")
+    print(f"\nMEMORY ERROR: {e}")
     print("Training failed due to insufficient memory.")
     print_memory_usage("at memory error")
     cleanup_memory()
     raise  # Re-raise to ensure the script exits
 
 except Exception as e:
-    print(f"\n❌ ERROR: {e}")
+    print(f"\nERROR: {e}")
     print("Training failed due to an error.")
     cleanup_memory()
     raise  # Re-raise to ensure the script exits

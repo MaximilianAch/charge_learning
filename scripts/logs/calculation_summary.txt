@@ -1,0 +1,21 @@
+DFTB+ Batch Calculation Summary
+Total molecules: 133885
+Successful: 133873
+Failed: 12
+Skipped: 0
+Runtime: 0.66 hours
+Average rate: 56.5 calc/s
+
+Failed calculations (12):
+  FAILED: 6075
+  FAILED: 37992
+  FAILED: 53892
+  FAILED: 54624
+  FAILED: 54657
+  FAILED: 55400
+  FAILED: 56343
+  FAILED: 96679
+  FAILED: 97325
+  FAILED: 99225
+  FAILED: 129337
+  FAILED: 130377

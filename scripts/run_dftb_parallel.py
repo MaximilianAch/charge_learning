@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 import os
 import subprocess
-import shutil
 from pathlib import Path
 from multiprocessing import Pool, Lock
 import time
 
-# Directories
+# Set paths
+param = "3ob"
 xyz_dir = "/home/achmaxim/Research/density_learning/aims/mols/calcs/qm9/qm9_xyz"
-output_dir = "/home/achmaxim/Research/charge_learning/qm9"
-sk_dir = "/home/achmaxim/Research/charge_learning/qm9/3ob/skfiles"
-num_processes=36
+output_dir = "/home/achmaxim/Research/charge_learning/data/qm9"
+sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/3ob/skfiles/"
+num_processes=71
 
-# DFTB+ executable
 dftb_exe = "dftb+"
 
 
@@ -24,7 +23,6 @@ def convert_xyz_to_gen(xyz_file, gen_file):
     n_atoms = int(lines[0].strip())
     energy_line = lines[1].strip()  # Contains energy
 
-    # Extract atom types and coordinates
     atoms = []
     atom_types = set()
 
@@ -35,7 +33,7 @@ def convert_xyz_to_gen(xyz_file, gen_file):
         atoms.append((atom_type, coords))
         atom_types.add(atom_type)
 
-    # Create GEN format
+    # Create GEN file
     atom_types = sorted(list(atom_types))
     type_map = {t: i+1 for i, t in enumerate(atom_types)}
 
@@ -53,7 +51,6 @@ def create_dftb_input(calc_dir, atom_types):
     """Create DFTB+ input file for specific atom types"""
     input_file = os.path.join(calc_dir, "dftb_in.hsd")
 
-    # Angular momentum for each element (3ob parameter set)
     angular_momentum = {
         'H': 's',
         'C': 'p',
@@ -118,22 +115,19 @@ def create_dftb_input(calc_dir, atom_types):
 def run_single_calculation(mol_id):
     """Run DFTB+ calculation for a single structure - for multiprocessing"""
     xyz_file = os.path.join(xyz_dir, f"{mol_id}.xyz")
-    calc_dir = os.path.join(output_dir, f"calcs/calc_{mol_id}")
+    calc_dir = os.path.join(output_dir, f"calcs_{param}/calc_{mol_id}")
 
     try:
-        # Create calculation directory
         os.makedirs(calc_dir, exist_ok=True)
 
-        # Convert XYZ to GEN format and get atom types
+        # Convert XYZ to GEN and get atom types
         gen_file = os.path.join(calc_dir, "geometry.gen")
         atom_types = convert_xyz_to_gen(xyz_file, gen_file)
 
-        # Create input file for this specific molecule
+        # Create input and run DFTB+ calc
         create_dftb_input(calc_dir, atom_types)
-
-        # Run DFTB+ calculation
         result = subprocess.run([dftb_exe], cwd=calc_dir,
-                              capture_output=True, text=True, timeout=300)
+                              capture_output=True, text=True, timeout=None)
 
         if result.returncode == 0:
             return f"SUCCESS: {mol_id}"
@@ -166,17 +160,12 @@ def get_atom_types_from_xyz(xyz_file):
 
 def has_supported_atoms(atom_types):
     """Check if all atom types have available Slater-Koster files"""
-    # Check what atoms are available in the 3ob parameter set
     supported_atoms = set()
-    try:
-        skf_files = os.listdir(sk_dir)
-        for skf_file in skf_files:
-            if skf_file.endswith('.skf'):
-                atoms = skf_file.replace('.skf', '').split('-')
-                supported_atoms.update(atoms)
-    except:
-        # Fallback to common 3ob atoms
-        supported_atoms = {'C', 'H', 'N', 'O', 'P', 'S', 'F', 'Cl', 'Br', 'I', 'Ca', 'K', 'Mg', 'Na', 'Zn'}
+    skf_files = os.listdir(sk_dir)
+    for skf_file in skf_files:
+        if skf_file.endswith('.skf'):
+            atoms = skf_file.replace('.skf', '').split('-')
+            supported_atoms.update(atoms)
 
     return atom_types.issubset(supported_atoms)
 
@@ -193,16 +182,16 @@ def is_calculation_converged(detailed_out_file):
         return False
 
 def main():
-    # Get list of molecules that need to be calculated
+    # Generate calculation list
     mol_ids = []
     skipped_unsupported = 0
 
     for mol_id in range(1, 133886):  # QM9 molecules 1-133885
         xyz_file = os.path.join(xyz_dir, f"{mol_id}.xyz")
-        calc_dir = os.path.join(output_dir, f"calcs/calc_{mol_id}")
+        calc_dir = os.path.join(output_dir, f"calcs_{param}/calc_{mol_id}")
         detailed_out = os.path.join(calc_dir, "detailed.out")
 
-        # Skip if xyz doesn't exist
+        # Skip if no xyz
         if not os.path.exists(xyz_file):
             continue
 
@@ -210,7 +199,7 @@ def main():
         if os.path.exists(detailed_out) and is_calculation_converged(detailed_out):
             continue
 
-        # Check if molecule has only supported atoms
+        # Check if atoms supported
         atom_types = get_atom_types_from_xyz(xyz_file)
         if not has_supported_atoms(atom_types):
             skipped_unsupported += 1
@@ -224,11 +213,9 @@ def main():
 
     start_time = time.time()
 
-    # Run calculations in parallel using num_processes processes
     with Pool(processes=num_processes) as pool:
         results = pool.map(run_single_calculation, mol_ids)
 
-    # Count and categorize results
     successful_results = [r for r in results if r.startswith("SUCCESS")]
     failed_results = [r for r in results if not r.startswith("SUCCESS") and not r.startswith("SKIP")]
     skipped_results = [r for r in results if r.startswith("SKIP")]
@@ -237,19 +224,16 @@ def main():
     failed = len(failed_results)
     skipped = len(skipped_results)
 
-    # Print final results
     elapsed = time.time() - start_time
     print(f"\nCompleted in {elapsed/3600:.2f} hours")
     print(f"Final results: {successful} successful, {failed} failed, {skipped} skipped out of {total_mols} total")
     print(f"Average rate: {total_mols/elapsed:.1f} calculations per second")
 
-    # Print failed calculations if any
     if failed_results:
         print(f"\nFailed calculations ({len(failed_results)}):")
         for result in failed_results:
             print(f"  {result}")
 
-    # Print skipped calculations if any (first 20 only to avoid spam)
     if skipped_results:
         print(f"\nSkipped calculations ({len(skipped_results)}):")
         for result in skipped_results[:20]:
@@ -257,9 +241,8 @@ def main():
         if len(skipped_results) > 20:
             print(f"  ... and {len(skipped_results) - 20} more")
 
-    # Save summary
-    with open(os.path.join(output_dir, "batch_summary.txt"), 'w') as f:
-        f.write(f"DFTB+ Batch Calculation Summary\n")
+    with open(os.path.join(output_dir, "calculation_summary.txt"), 'w') as f:
+        f.write(f"DFTB+ Parallel Calculation Summary\n")
         f.write(f"Total molecules: {total_mols}\n")
         f.write(f"Successful: {successful}\n")
         f.write(f"Failed: {failed}\n")

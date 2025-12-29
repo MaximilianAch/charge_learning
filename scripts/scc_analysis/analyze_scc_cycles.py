@@ -31,7 +31,7 @@ def extract_scc_cycles_single(detailed_out_file):
         return None, False, str(detailed_out_file)
 
 def main():
-    calc_dir = "/home/achmaxim/Research/charge_learning/qm9/calcs"
+    calc_dir = "/home/achmaxim/Research/charge_learning/data/qm9/calcs_PTBP"
 
     print("Analyzing SCC cycles from all calculations...")
 
@@ -107,12 +107,12 @@ def main():
         plt.tight_layout()
 
         # Save the plot
-        output_file = "/home/achmaxim/Research/charge_learning/qm9/analysis/scc_cycles_histogram.png"
+        output_file = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_histogram.png"
         plt.savefig(output_file, dpi=300, bbox_inches='tight')
         print(f"\nHistogram saved to: {output_file}")
 
         # Save data to text file
-        data_file = "/home/achmaxim/Research/charge_learning/qm9/analysis/scc_cycles_data.txt"
+        data_file = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_data.txt"
         with open(data_file, 'w') as f:
             f.write("SCC Cycles Analysis\n")
             f.write("==================\n\n")

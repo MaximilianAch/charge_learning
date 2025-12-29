@@ -4,76 +4,41 @@ from pathlib import Path
 from multiprocessing import Pool
 import re
 
-num_processes = 36
+num_processes = 72
 
-def process_single_calculation(calc_dir):
-    """Extract data from a single calculation directory"""
+def process_single_xyz_file(xyz_file):
+    """Extract data from a single xyz file with DFT charges"""
     try:
-        calc_dir = Path(calc_dir)
-        mol_id = int(calc_dir.name.replace('calc_', ''))
+        xyz_file = Path(xyz_file)
+        # Extract molecule ID from filename (e.g., "1.xyz" -> 1)
+        mol_id = int(xyz_file.stem)
 
-        # Read geometry file for coordinates and elements
-        gen_file = calc_dir / "geometry.gen"
-        charges_file = calc_dir / "charges.dat"
-
-        if not gen_file.exists() or not charges_file.exists():
-            return None
-
-        # Parse geometry file
-        with open(gen_file, 'r') as f:
+        # Read xyz file
+        with open(xyz_file, 'r') as f:
             lines = f.readlines()
 
-        n_atoms = int(lines[0].split()[0])
-        atom_types_line = lines[1].strip().split()
-
-        # Create mapping from type number to element symbol
-        type_to_element = {i+1: element for i, element in enumerate(atom_types_line)}
+        # Parse xyz file format:
+        # Line 1: number of atoms
+        # Line 2: comment/energy line
+        # Lines 3+: element x y z charge
+        n_atoms = int(lines[0].strip())
 
         elements = []
         coordinates = []
+        charges = []
 
         for i in range(2, 2 + n_atoms):
             parts = lines[i].split()
-            atom_idx = int(parts[0])
-            type_idx = int(parts[1])
-            x, y, z = float(parts[2]), float(parts[3]), float(parts[4])
+            if len(parts) < 5:
+                return None
 
-            elements.append(type_to_element[type_idx])
+            element = parts[0]
+            x, y, z = float(parts[1]), float(parts[2]), float(parts[3])
+            charge = float(parts[4])
+
+            elements.append(element)
             coordinates.append([x, y, z])
-
-        # Parse charges file - DFTB+ format
-        with open(charges_file, 'r') as f:
-            lines = f.readlines()
-
-        # DFTB+ charges.dat format:
-        # Line 1: number of atoms
-        # Line 2: header info
-        # Lines 3+: charge data (first number is the charge, followed by derivatives)
-        charges = []
-
-        try:
-            # DFTB+ charges.dat format varies:
-            # Line 0: number of atoms
-            # Line 1: header
-            # Lines 2+: charge data (format varies between molecules)
-
-            # Extract all valid charges from data lines
-            for line in lines[2:]:  # Skip header lines
-                line = line.strip()
-                if line and not line.startswith('0 0') and line != '0':
-                    try:
-                        # Try to parse first number as charge
-                        charge = float(line.split()[0])
-                        # Skip lines that are essentially zero (derivatives)
-                        if abs(charge) > 1e-10:
-                            charges.append(charge)
-                            if len(charges) == n_atoms:
-                                break
-                    except (ValueError, IndexError):
-                        continue
-
-        except Exception:
-            return None
+            charges.append(charge)
 
         if len(charges) != n_atoms:
             return None
@@ -90,20 +55,20 @@ def process_single_calculation(calc_dir):
         return None
 
 def main():
-    calc_base_dir = "/home/achmaxim/Research/charge_learning/qm9/calcs"
+    xyz_base_dir = "/home/achmaxim/Research/density_learning/aims/mols/calcs/qm9/qm9_xyzmul"
 
-    print("Extracting charges and coordinates from all calculations...")
+    print("Extracting DFT charges and coordinates from all xyz files...")
 
-    # Find all calculation directories
-    calc_dirs = list(Path(calc_base_dir).glob("calc_*"))
-    total_dirs = len(calc_dirs)
+    # Find all xyz files
+    xyz_files = list(Path(xyz_base_dir).glob("*.xyz"))
+    total_files = len(xyz_files)
 
-    print(f"Found {total_dirs} calculation directories")
+    print(f"Found {total_files} xyz files")
     print(f"Processing in parallel using {num_processes} cores...")
 
     # Process in parallel
     with Pool(processes=num_processes) as pool:
-        results = pool.map(process_single_calculation, calc_dirs)
+        results = pool.map(process_single_xyz_file, xyz_files)
 
     # Filter out None results
     valid_results = [r for r in results if r is not None]
@@ -159,12 +124,13 @@ def main():
         element_nums = [element_to_num[elem] for elem in result['elements']]
         elements_padded[i, :n_atoms] = element_nums
 
+
     # Convert lists to arrays
     mol_ids = np.array(mol_ids)
     n_atoms_array = np.array(n_atoms_list)
 
     # Save to npz file
-    output_file = "/home/achmaxim/Research/charge_learning/qm9/data_processing/qm9_charges_dataset.npz"
+    output_file = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction/npzs/qm9_charges_dataset_DFT.npz"
 
     # Convert variable length arrays to object arrays for storage
     all_elements_obj = np.array(all_elements, dtype=object)
@@ -203,10 +169,10 @@ def main():
     print(f"  Max charge: {np.max(all_charges_flat):.6f}")
 
     # Save a summary file
-    summary_file = "/home/achmaxim/Research/charge_learning/qm9/data_processing/dataset_summary.txt"
+    summary_file = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction/dataset_summary_DFT.txt"
     with open(summary_file, 'w') as f:
-        f.write("QM9 DFTB+ Charges Dataset Summary\n")
-        f.write("================================\n\n")
+        f.write("QM9 DFT Charges Dataset Summary\n")
+        f.write("===============================\n\n")
         f.write(f"Number of molecules: {len(valid_results)}\n")
         f.write(f"Elements found: {sorted(unique_elements)}\n")
         f.write(f"Max atoms per molecule: {max_atoms}\n")

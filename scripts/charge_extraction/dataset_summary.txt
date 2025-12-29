@@ -11,9 +11,9 @@ Max atoms per molecule: 29
 Charge statistics:
   Total charges: 2407753
   Mean charge: 2.685634
-  Std charge: 1.928730
-  Min charge: 0.618377
-  Max charge: 7.375752
+  Std charge: 1.910183
+  Min charge: 0.654746
+  Max charge: 7.312981
 
 Element mapping:
   C: 0

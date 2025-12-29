@@ -1,0 +1,91 @@
+3OB vs PTBP DFTB Charge Comparison
+============================================================
+
+Number of molecules compared: 133885
+Total number of atoms: 2407753
+
+OVERALL STATISTICS
+------------------------------------------------------------
+
+Per-atom statistics:
+  MAE:  0.031133 e
+  RMSE: 0.040345 e
+  Max error: 0.398369 e
+  Correlation: 0.988508
+  Mean error: -0.000000 e
+  Std error: 0.040345 e
+
+3ob charges - Mean: -0.000000, Std: 0.206508
+PTBP charges - Mean: -0.000000, Std: 0.178578
+
+Per-molecule MAE statistics:
+  Mean: 0.031536 e
+  Median: 0.030647 e
+  Std: 0.007940 e
+  Min: 0.003221 e
+  Max: 0.164775 e
+
+Linear regression (3ob = slope * PTBP + intercept):
+  Slope: 1.143118
+  Intercept: -0.000000
+  R²: 0.977149
+
+
+PER-ELEMENT STATISTICS
+------------------------------------------------------------
+
+C:
+  Number of atoms: 846557
+  MAE:  0.044025 e
+  RMSE: 0.052505 e
+  Correlation: 0.994858
+  3ob charges - Mean: 0.020430, Std: 0.213897
+  PTBP charges - Mean: 0.033300, Std: 0.166735
+  Mean error: -0.012871 e
+  Std error: 0.050903 e
+  Linear fit: slope=1.276263, intercept=-0.022070, R²=0.989742
+
+F:
+  Number of atoms: 3314
+  MAE:  0.055529 e
+  RMSE: 0.056110 e
+  Correlation: 0.985885
+  3ob charges - Mean: -0.295728, Std: 0.046527
+  PTBP charges - Mean: -0.240198, Std: 0.043828
+  Mean error: -0.055529 e
+  Std error: 0.008053 e
+  Linear fit: slope=1.046585, intercept=-0.044340, R²=0.971969
+
+H:
+  Number of atoms: 1230122
+  MAE:  0.017415 e
+  RMSE: 0.019227 e
+  Correlation: 0.983454
+  3ob charges - Mean: 0.083873, Std: 0.064802
+  PTBP charges - Mean: 0.068646, Std: 0.063740
+  Mean error: 0.015227 e
+  Std error: 0.011739 e
+  Linear fit: slope=0.999838, intercept=0.015239, R²=0.967182
+
+N:
+  Number of atoms: 139764
+  MAE:  0.052874 e
+  RMSE: 0.068144 e
+  Correlation: 0.908550
+  3ob charges - Mean: -0.292866, Std: 0.153099
+  PTBP charges - Mean: -0.297991, Std: 0.116157
+  Mean error: 0.005125 e
+  Std error: 0.067951 e
+  Linear fit: slope=1.197502, intercept=0.063978, R²=0.825463
+
+O:
+  Number of atoms: 187996
+  MAE:  0.046251 e
+  RMSE: 0.050062 e
+  Correlation: 0.989258
+  3ob charges - Mean: -0.417865, Std: 0.085960
+  PTBP charges - Mean: -0.373352, Std: 0.065880
+  Mean error: -0.044513 e
+  Std error: 0.022910 e
+  Linear fit: slope=1.290780, intercept=0.064051, R²=0.978631
+

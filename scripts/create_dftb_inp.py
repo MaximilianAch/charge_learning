@@ -68,14 +68,15 @@ def create_dftb_input(mol_data, predicted_charges, output_dir):
             f.write(f'      {charge:.8f}\n')
         f.write('    }\n')
         f.write('  }\n')
-        f.write('  SlaterKosterFiles {\n')
 
-        # Simplified SK file specification for demo
-        sk_dir = "/home/achmaxim/Research/charge_learning/qm9/3ob/skfiles"
-        for atom1 in unique_elements:
-            for atom2 in unique_elements:
-                f.write(f'    {atom1}-{atom2} = "{sk_dir}/{atom1}-{atom2}.skf"\n')
-
+        # sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/3ob/skfiles"
+        sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/mio/skfiles/"
+        # sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/PTBP_skfs/"
+ 
+        f.write('SlaterKosterFiles = Type2FileNames{\n')
+        f.write(f'    Prefix = {sk_dir}\n')
+        f.write('    Separator = "-"\n')
+        f.write('    Suffix = ".skf"\n')
         f.write('  }\n')
         f.write('  MaxAngularMomentum {\n')
 
