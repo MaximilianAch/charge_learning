@@ -8,21 +8,10 @@ initial charges that were prepared by prepare_dftb_ml_charges.py.
 import os
 import time
 import pickle
+import json
 import subprocess
 from pathlib import Path
 from multiprocessing import Pool
-
-
-param_label = "mio" # DFTB calculation parameterization
-param_label_ml = "DFT" # ML charges
-
-# params = [['mio', '3ob'], ['3ob', 'mio'], ['mio', 'PTBP'], ['PTBP', 'mio'], ['3ob', 'PTBP'], ['PTBP', '3ob'], ['3ob', '3ob'], ['PTBP', 'PTBP'], ['mio', 'mio']]
-# for param_label, param_label_ml in params:
-
-if param_label != param_label_ml:
-    print(f"DFTB parameterization: {param_label} with ML charges from {param_label_ml}")
-else:
-    print(f"DFTB parameterization and ML charges: {param_label}")
 
 
 def run_single_dftb_calculation(calc_info):
@@ -144,38 +133,41 @@ def load_molecular_results(results_file):
         return pickle.load(f)
 
 
+def load_config(config_path):
+    """Load configuration from JSON file."""
+    with open(config_path, 'r') as f:
+        return json.load(f)
+
+
 def main():
     """Main function to run batched DFTB+ calculations."""
     import argparse
 
     parser = argparse.ArgumentParser(description='Run batched DFTB+ calculations with ML initial charges')
-    if param_label_ml == param_label:
-        parser.add_argument('--dftb-dir',
-                        default=f'/work/home/achmaxim/Research/charge_learning/qm9/ml/calcs/calcs_{param_label}',
-                        help='Directory containing DFTB+ input files')
-    else:
-        parser.add_argument('--dftb-dir',
-                    default=f'/work/home/achmaxim/Research/charge_learning/qm9/ml/calcs/calcs_{param_label}_{param_label_ml}chg',
-                    help='Directory containing DFTB+ input files')
-    parser.add_argument('--num-processes', '-p', type=int, default=71,
-                    help='Number of processes for parallelization')
+    parser.add_argument('--config', '-c', required=True,
+                    help='Path to JSON config file')
+    parser.add_argument('--num-processes', '-p', type=int,
+                    help='Number of processes for parallelization (overrides config)')
     parser.add_argument('--molecular-results',
                     help='Path to prediction pkl file (auto-detected if not provided)')
 
     args = parser.parse_args()
 
-    dftb_dir = Path(args.dftb_dir)
+    config = load_config(args.config)
 
-    # Check if DFTB directory exists
+    output_config = config['output']
+    dftb_config = config['dftb']
+
+    dftb_dir = Path(output_config['calcs_dir'])
+
     if not dftb_dir.exists():
         print(f"Error: DFTB directory not found: {dftb_dir}")
         return
 
-    # Auto-detect molecular results file if not provided
     if args.molecular_results:
         results_file = Path(args.molecular_results)
     else:
-        results_file = dftb_dir / f'predictions_{param_label_ml}.pkl'
+        results_file = dftb_dir / 'molecular_predictions.pkl'
 
     if not results_file.exists():
         print(f"Error: Molecular results file not found: {results_file}")
@@ -186,8 +178,10 @@ def main():
     molecular_results = load_molecular_results(results_file)
     print(f"Loaded {len(molecular_results)} molecular predictions")
 
-    print(f"Starting parallel DFTB+ calculations with {args.num_processes} processes...")
-    calc_results = run_parallel_dftb_calculations(dftb_dir, molecular_results, args.num_processes)
+    num_processes = args.num_processes if args.num_processes else dftb_config['num_processes']
+
+    print(f"Starting parallel DFTB+ calculations with {num_processes} processes...")
+    calc_results = run_parallel_dftb_calculations(dftb_dir, molecular_results, num_processes)
 
     print(f"\n=== DFTB+ Results Summary ===")
     print(f"Total calculations: {calc_results['total']}")

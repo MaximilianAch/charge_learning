@@ -2,31 +2,59 @@
 import numpy as np
 from pathlib import Path
 from multiprocessing import Pool
+import json
+import sys
 import re
 
-num_processes = 72
+num_processes = 71
+
+def extract_prefix_and_number(name):
+    numbers = re.findall(r'\d+', name)
+    if numbers:
+        last_num = numbers[-1]
+        prefix = name.rsplit(last_num, 1)[0]
+        return (prefix, int(last_num))
+    return (name, 0)
+
+def is_calculation_converged(detailed_out_file):
+    if not detailed_out_file.exists():
+        return False
+
+    try:
+        with open(detailed_out_file, 'r') as f:
+            content = f.read()
+            return 'SCC converged' in content
+    except:
+        return False
 
 def process_single_calculation(calc_dir):
     """Extract data from a single calculation directory"""
     try:
         calc_dir = Path(calc_dir)
-        mol_id = int(calc_dir.name.replace('calc_', ''))
+        mol_id = calc_dir.name
 
-        # Read geometry file for coordinates and elements
+        detailed_out = calc_dir / "detailed.out"
+        if not is_calculation_converged(detailed_out):
+            return None
+
         gen_file = calc_dir / "geometry.gen"
+        if not gen_file.exists():
+            gen_file = calc_dir / "geo_end.gen"
+
         charges_file = calc_dir / "charges.dat"
 
         if not gen_file.exists() or not charges_file.exists():
             return None
 
-        # Parse geometry file
         with open(gen_file, 'r') as f:
             lines = f.readlines()
 
-        n_atoms = int(lines[0].split()[0])
+        first_line_parts = lines[0].split()
+        n_atoms = int(first_line_parts[0])
+        is_periodic = len(first_line_parts) > 1 and first_line_parts[1].upper() == 'S' # 'S' --> lattice vectors, 'F' --> fractions of lattice vectors (not implemented here)
+
         atom_types_line = lines[1].strip().split()
 
-        # Create mapping from type number to element symbol
         type_to_element = {i+1: element for i, element in enumerate(atom_types_line)}
 
         elements = []
@@ -41,7 +69,16 @@ def process_single_calculation(calc_dir):
             elements.append(type_to_element[type_idx])
             coordinates.append([x, y, z])
 
-        # Parse charges file - DFTB+ format
+        lattice_origin = None
+        lattice_vectors = None
+
+        if is_periodic and len(lines) >= 2 + n_atoms + 4:
+            lattice_origin = [float(x) for x in lines[2 + n_atoms].split()]
+            lattice_vectors = []
+            for i in range(3):
+                lattice_vectors.append([float(x) for x in lines[2 + n_atoms + 1 + i].split()])
+            lattice_vectors = np.array(lattice_vectors)
+
         with open(charges_file, 'r') as f:
             lines = f.readlines()
 
@@ -78,24 +115,60 @@ def process_single_calculation(calc_dir):
         if len(charges) != n_atoms:
             return None
 
-        return {
+        result = {
             'mol_id': mol_id,
             'elements': elements,
             'coordinates': np.array(coordinates),
             'charges': np.array(charges),
-            'n_atoms': n_atoms
+            'n_atoms': n_atoms,
+            'is_periodic': is_periodic
         }
+
+        if is_periodic and lattice_origin is not None and lattice_vectors is not None:
+            result['lattice_origin'] = np.array(lattice_origin)
+            result['lattice_vectors'] = lattice_vectors
+
+        return result
 
     except Exception as e:
         return None
 
 def main():
-    calc_base_dir = "/home/achmaxim/Research/charge_learning/data/qm9/calcs_PTBP"
+    if len(sys.argv) < 2:
+        print("Usage: python extract_dftb_charges.py <config.json>")
+        print("\nConfig file should contain:")
+        print('  "input_dir": "path/to/calculation/directories"')
+        print('  "output_file": "path/to/output.npz"')
+        print('  "summary_file": "path/to/summary.txt" (optional)')
+        print('  "pattern": "*" (optional, default: "*")')
+        return
+
+    config_file = Path(sys.argv[1])
+    if not config_file.exists():
+        print(f"Error: Config file '{config_file}' does not exist")
+        return
+
+    with open(config_file, 'r') as f:
+        config = json.load(f)
+
+    input_dir = config.get("input_dir")
+    output_file = config.get("output_file")
+    summary_file = config.get("summary_file", None)
+    pattern = config.get("pattern", "*")
+
+    if not input_dir or not output_file:
+        print("Error: Config file must contain 'input_dir' and 'output_file'")
+        return
+
+    calc_base_dir = Path(input_dir)
+    if not calc_base_dir.exists():
+        print(f"Error: Input directory '{calc_base_dir}' does not exist")
+        return
 
     print("Extracting charges and coordinates from all calculations...")
 
-    # Find all calculation directories
-    calc_dirs = list(Path(calc_base_dir).glob("calc_*"))
+    calc_dirs = [d for d in calc_base_dir.glob(pattern)
+                 if d.is_dir() and (d / "charges.dat").exists()]
     total_dirs = len(calc_dirs)
 
     print(f"Found {total_dirs} calculation directories")
@@ -114,8 +187,7 @@ def main():
         print("No valid data found!")
         return
 
-    # Sort by molecule ID
-    valid_results.sort(key=lambda x: x['mol_id'])
+    valid_results.sort(key=lambda x: extract_prefix_and_number(x['mol_id']))
 
     # Prepare data for numpy arrays
     mol_ids = []
@@ -123,12 +195,13 @@ def main():
     all_coordinates = []
     all_charges = []
     n_atoms_list = []
+    is_periodic_list = []
+    all_lattice_origins = []
+    all_lattice_vectors = []
 
-    # Also create padded arrays for easier ML processing
     max_atoms = max(r['n_atoms'] for r in valid_results)
     print(f"Maximum atoms in any molecule: {max_atoms}")
 
-    # Create element to number mapping
     unique_elements = set()
     for result in valid_results:
         unique_elements.update(result['elements'])
@@ -138,7 +211,6 @@ def main():
 
     print(f"Found elements: {sorted(unique_elements)}")
 
-    # Padded arrays (padded with zeros, -1 for missing atoms)
     coords_padded = np.zeros((len(valid_results), max_atoms, 3))
     charges_padded = np.zeros((len(valid_results), max_atoms))
     elements_padded = np.full((len(valid_results), max_atoms), -1, dtype=int)
@@ -149,30 +221,37 @@ def main():
         all_coordinates.append(result['coordinates'])
         all_charges.append(result['charges'])
         n_atoms_list.append(result['n_atoms'])
+        is_periodic_list.append(result['is_periodic'])
 
-        # Fill padded arrays
+        if result['is_periodic'] and 'lattice_origin' in result and 'lattice_vectors' in result:
+            all_lattice_origins.append(result['lattice_origin'])
+            all_lattice_vectors.append(result['lattice_vectors'])
+        else:
+            all_lattice_origins.append(None)
+            all_lattice_vectors.append(None)
+
         n_atoms = result['n_atoms']
         coords_padded[i, :n_atoms] = result['coordinates']
         charges_padded[i, :n_atoms] = result['charges']
 
-        # Convert elements to numbers
         element_nums = [element_to_num[elem] for elem in result['elements']]
         elements_padded[i, :n_atoms] = element_nums
 
 
-    # Convert lists to arrays
-    mol_ids = np.array(mol_ids)
+    mol_ids = np.array(mol_ids, dtype=object)
     n_atoms_array = np.array(n_atoms_list)
+    is_periodic_array = np.array(is_periodic_list, dtype=bool)
 
-    # Save to npz file
-    output_file = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction/npzs/qm9_charges_dft.npz"
+    output_path = Path(output_file)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Convert variable length arrays to object arrays for storage
     all_elements_obj = np.array(all_elements, dtype=object)
     all_coordinates_obj = np.array(all_coordinates, dtype=object)
     all_charges_obj = np.array(all_charges, dtype=object)
+    all_lattice_origins_obj = np.array(all_lattice_origins, dtype=object)
+    all_lattice_vectors_obj = np.array(all_lattice_vectors, dtype=object)
 
-    np.savez_compressed(output_file,
+    np.savez_compressed(output_path,
                        mol_ids=mol_ids,
                        coordinates_padded=coords_padded,
                        charges_padded=charges_padded,
@@ -183,9 +262,12 @@ def main():
                        max_atoms=max_atoms,
                        all_elements=all_elements_obj,
                        all_coordinates=all_coordinates_obj,
-                       all_charges=all_charges_obj)
+                       all_charges=all_charges_obj,
+                       is_periodic=is_periodic_array,
+                       all_lattice_origins=all_lattice_origins_obj,
+                       all_lattice_vectors=all_lattice_vectors_obj)
 
-    print(f"\nDataset saved to: {output_file}")
+    print(f"\nDataset saved to: {output_path}")
     print(f"Dataset statistics:")
     print(f"  Number of molecules: {len(valid_results)}")
     print(f"  Elements found: {len(unique_elements)}")
@@ -194,20 +276,25 @@ def main():
     print(f"  Min atoms per molecule: {np.min(n_atoms_array)}")
     print(f"  Max atoms per molecule: {np.max(n_atoms_array)}")
 
-    # Print charge statistics
     all_charges_flat = np.concatenate(all_charges)
-    print(f"\nCharge statistics:")
+    print(f"\nCharge statistics: (not net charges, but electrons only!)")
     print(f"  Total charges: {len(all_charges_flat)}")
     print(f"  Mean charge: {np.mean(all_charges_flat):.6f}")
     print(f"  Std charge: {np.std(all_charges_flat):.6f}")
     print(f"  Min charge: {np.min(all_charges_flat):.6f}")
     print(f"  Max charge: {np.max(all_charges_flat):.6f}")
 
-    # Save a summary file
-    summary_file = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction/dataset_summary.txt"
-    with open(summary_file, 'w') as f:
-        f.write("QM9 DFTB+ Charges Dataset Summary\n")
-        f.write("================================\n\n")
+    if summary_file:
+        summary_path = Path(summary_file)
+    else:
+        summary_path = output_path.parent / f"{output_path.stem}_summary.txt"
+
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+
+    dataset_name = calc_base_dir.name
+    with open(summary_path, 'w') as f:
+        f.write(f"{dataset_name} DFTB+ Charges Dataset Summary\n")
+        f.write(f"{'=' * (len(dataset_name) + 32)}\n\n")
         f.write(f"Number of molecules: {len(valid_results)}\n")
         f.write(f"Elements found: {sorted(unique_elements)}\n")
         f.write(f"Max atoms per molecule: {max_atoms}\n")
@@ -224,11 +311,11 @@ def main():
         for elem, num in sorted(element_to_num.items()):
             f.write(f"  {elem}: {num}\n")
 
-    print(f"Summary saved to: {summary_file}")
+    print(f"Summary saved to: {summary_path}")
 
     print(f"\nTo load the dataset in Python:")
     print(f"import numpy as np")
-    print(f"data = np.load('{output_file}', allow_pickle=True)")
+    print(f"data = np.load('{output_path}', allow_pickle=True)")
     print(f"coords = data['coordinates_padded']")
     print(f"charges = data['charges_padded']")
     print(f"elements = data['elements_padded']")
@@ -236,3 +323,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+    # data_dict = process_single_calculation("/home/achmaxim/Research/charge_learning/data/cuzno/dftb_vdw_cuzno_quasinano/scf_zno_cu_transitions_qe_9/")
+    # # print(list(data_dict.keys()))
+    # for key, value in data_dict.items():
+    #     print(key, "\n", value, np.shape(value), "\n")

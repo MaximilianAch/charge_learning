@@ -140,7 +140,7 @@ def convert_to_ase_atoms_element_specific(coords, elements, target_element):
         List of ASE Atoms objects
     """
     atoms_list = []
-    element_to_atomic_number = {'C': 6, 'F': 9, 'H': 1, 'N': 7, 'O': 8}
+    element_to_atomic_number = {'C': 6, 'F': 9, 'H': 1, 'N': 7, 'O': 8, 'Ni': 28, 'Cu': 29, 'Zn': 30}
 
     for coord, elem in zip(coords, elements):
         # Convert element symbols to atomic numbers (nuclear charges)
@@ -163,9 +163,13 @@ def get_element_statistics(coordinates, elements, charges, n_atoms):
     Returns:
         Dictionary with element statistics
     """
-    element_counts = {'H': 0, 'C': 0, 'N': 0, 'O': 0, 'F': 0}
-    molecules_with_element = {'H': 0, 'C': 0, 'N': 0, 'O': 0, 'F': 0}
-    element_charges = {'H': [], 'C': [], 'N': [], 'O': [], 'F': []}
+    all_unique_elements = set()
+    for mol_elements, n_atom in zip(elements, n_atoms):
+        all_unique_elements.update(mol_elements[:n_atom])
+
+    element_counts = {elem: 0 for elem in all_unique_elements}
+    molecules_with_element = {elem: 0 for elem in all_unique_elements}
+    element_charges = {elem: [] for elem in all_unique_elements}
 
     total_atoms = 0
 
@@ -174,14 +178,12 @@ def get_element_statistics(coordinates, elements, charges, n_atoms):
         valid_charges = mol_charges[:n_atom]
         total_atoms += n_atom
 
-        # Track which elements are in this molecule
         elements_in_molecule = set(valid_elements)
 
         for element in element_counts.keys():
             if element in elements_in_molecule:
                 molecules_with_element[element] += 1
 
-        # Count atoms and collect charges by element
         for elem, charge in zip(valid_elements, valid_charges):
             if elem in element_counts:
                 element_counts[elem] += 1
@@ -220,7 +222,8 @@ def print_element_statistics(stats):
     print()
 
     print("Element distribution:")
-    for elem in ['H', 'C', 'N', 'O', 'F']:
+    sorted_elements = sorted(stats['element_counts'].keys())
+    for elem in sorted_elements:
         count = stats['element_counts'][elem]
         pct = stats['element_percentages'][elem]
         mol_count = stats['molecules_with_element'][elem]
@@ -229,7 +232,7 @@ def print_element_statistics(stats):
 
     print()
     print("Charge statistics by element:")
-    for elem in ['H', 'C', 'N', 'O', 'F']:
+    for elem in sorted_elements:
         if elem in stats['charge_statistics']:
             charge_stats = stats['charge_statistics'][elem]
             print(f"  {elem}: mean={charge_stats['mean']:6.3f}, std={charge_stats['std']:6.3f}, range=[{charge_stats['min']:6.3f}, {charge_stats['max']:6.3f}]")

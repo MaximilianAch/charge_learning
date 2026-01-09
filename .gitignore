@@ -1,14 +1,17 @@
-# Large files and datasets
+# Large files, outputs and datasets
 *.npz
 *.png
 *.dat
 *.out
 *.log
+*txt
 
-# DFTB+ calculation directories (too many files)
-qm9/calcs/
-qm9/3ob/
+# DFTB related
+
 manual.pdf
+dftb_params/
+
+qm9_depr/
 
 # ML models
 *.pkl

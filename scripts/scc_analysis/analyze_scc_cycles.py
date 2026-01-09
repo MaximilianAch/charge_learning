@@ -4,7 +4,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from pathlib import Path
 from multiprocessing import Pool
-num_processes = 36
+
+num_processes = 71
+CALC_DIR = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio"
+OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_histogram_nio.png"
+OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_data_nio.txt"
 
 def extract_scc_cycles_single(detailed_out_file):
     """Extract the number of SCC cycles and convergence status from a single detailed.out file"""
@@ -31,12 +35,10 @@ def extract_scc_cycles_single(detailed_out_file):
         return None, False, str(detailed_out_file)
 
 def main():
-    calc_dir = "/home/achmaxim/Research/charge_learning/data/qm9/calcs_PTBP"
-
     print("Analyzing SCC cycles from all calculations...")
 
     # Find all detailed.out files
-    detailed_files = list(Path(calc_dir).glob("*/detailed.out"))
+    detailed_files = list(Path(CALC_DIR).glob("*/detailed.out"))
     total_files = len(detailed_files)
 
     print(f"Found {total_files} detailed.out files")
@@ -51,10 +53,13 @@ def main():
     converged_cycles = []
     non_converged_cycles = []
     failed_to_parse = 0
+    per_calc_data = []
 
     for cycles, converged, filepath in results:
         if cycles is not None:
             scc_cycles.append(cycles)
+            calc_name = Path(filepath).parent.name
+            per_calc_data.append((calc_name, cycles, converged))
             if converged:
                 converged_cycles.append(cycles)
             else:
@@ -107,39 +112,61 @@ def main():
         plt.tight_layout()
 
         # Save the plot
-        output_file = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_histogram.png"
-        plt.savefig(output_file, dpi=300, bbox_inches='tight')
-        print(f"\nHistogram saved to: {output_file}")
+        plt.savefig(OUTPUT_HISTOGRAM, dpi=300, bbox_inches='tight')
+        print(f"\nHistogram saved to: {OUTPUT_HISTOGRAM}")
 
         # Save data to text file
-        data_file = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_data.txt"
-        with open(data_file, 'w') as f:
-            f.write("SCC Cycles Analysis\n")
-            f.write("==================\n\n")
-            f.write(f"Total calculations: {len(scc_cycles)}\n")
-            f.write(f"Converged: {len(converged_cycles)}\n")
-            f.write(f"Non-converged: {len(non_converged_cycles)}\n")
-            f.write(f"Failed to parse: {failed_to_parse}\n\n")
-            f.write(f"Statistics (all calculations):\n")
-            f.write(f"Mean: {np.mean(scc_cycles):.2f}\n")
-            f.write(f"Median: {np.median(scc_cycles):.2f}\n")
-            f.write(f"Min: {np.min(scc_cycles)}\n")
-            f.write(f"Max: {np.max(scc_cycles)}\n")
-            f.write(f"Std: {np.std(scc_cycles):.2f}\n\n")
+        with open(OUTPUT_DATA, 'w') as f:
+            output = f"""SCC Cycles Analysis
+==================
+
+Total calculations: {len(scc_cycles)}
+Converged: {len(converged_cycles)}
+Non-converged: {len(non_converged_cycles)}
+Failed to parse: {failed_to_parse}
+
+Statistics (all calculations):
+Mean: {np.mean(scc_cycles):.2f}
+Median: {np.median(scc_cycles):.2f}
+Min: {np.min(scc_cycles)}
+Max: {np.max(scc_cycles)}
+Std: {np.std(scc_cycles):.2f}
+"""
 
             if converged_cycles:
-                f.write(f"Statistics (converged only):\n")
-                f.write(f"Mean: {np.mean(converged_cycles):.2f}\n")
-                f.write(f"Median: {np.median(converged_cycles):.2f}\n")
-                f.write(f"Min: {np.min(converged_cycles)}\n")
-                f.write(f"Max: {np.max(converged_cycles)}\n")
-                f.write(f"Std: {np.std(converged_cycles):.2f}\n\n")
+                output += f"""
+Statistics (converged only):
+Mean: {np.mean(converged_cycles):.2f}
+Median: {np.median(converged_cycles):.2f}
+Min: {np.min(converged_cycles)}
+Max: {np.max(converged_cycles)}
+Std: {np.std(converged_cycles):.2f}
+"""
 
-            f.write("Raw data (cycles for each calculation):\n")
-            for cycle in sorted(scc_cycles):
-                f.write(f"{cycle}\n")
+            sorted_data = sorted(per_calc_data, key=lambda x: x[0])
+            max_name_len = max(max(len(calc_name) for calc_name, _, _ in sorted_data), len("Calculation"))
+            col1_width = max_name_len
+            col2_width = 15
+            col3_width = 12
+            sep1 = "     "
+            sep2 = "  "
+            table_width = col1_width + len(sep1) + col2_width + len(sep2) + col3_width
 
-        print(f"Data saved to: {data_file}")
+            output += f"\nPer-calculation comparison:\n"
+            output += "=" * table_width + "\n"
+            output += f"{'Calculation':<{col1_width}}{sep1}{'SCC Cycles':<{col2_width}}{sep2}{'Converged':<{col3_width}}\n"
+            output += "-" * table_width + "\n"
+            for calc_name, cycles, converged in sorted_data:
+                converged_str = "Yes" if converged else "No"
+                output += f"{calc_name:<{col1_width}}{sep1}{str(cycles):<{col2_width}}{sep2}{converged_str:<{col3_width}}\n"
+            output += "=" * table_width + "\n"
+
+            output += "\nRaw data (cycles for each calculation):\n"
+            output += '\n'.join(str(cycle) for cycle in sorted(scc_cycles))
+
+            f.write(output)
+
+        print(f"Data saved to: {OUTPUT_DATA}")
 
         plt.show()
 

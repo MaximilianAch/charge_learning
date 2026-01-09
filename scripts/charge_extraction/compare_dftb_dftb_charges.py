@@ -443,7 +443,7 @@ def main():
     print(f"Saved comparison data to: {comparison_file}")
 
     # Save text summary
-    summary_file = output_dir / f"dftb_{label1}_vs_{label2}_comparison_summary.txt"
+    summary_file = output_dir / f"comparison_txts/dftb_{label1}_vs_{label2}_comparison_summary.txt"
     with open(summary_file, 'w') as f:
         f.write(f"{label1.upper()} vs {label2.upper()} DFTB Charge Comparison\n")
         f.write("="*60 + "\n\n")

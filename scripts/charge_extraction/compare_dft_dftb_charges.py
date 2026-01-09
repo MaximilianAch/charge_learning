@@ -429,7 +429,7 @@ def main():
     print(f"Saved comparison data to: {comparison_file}")
 
     # Save text summary
-    summary_file = output_dir / "dft_dftb_comparison_summary.txt"
+    summary_file = output_dir / "comparison_txts/dft_dftb_comparison_summary.txt"
     with open(summary_file, 'w') as f:
         f.write("DFT vs DFTB Mulliken Charge Comparison\n")
         f.write("="*60 + "\n\n")
