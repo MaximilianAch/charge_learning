@@ -1,23 +1,25 @@
-# Vendored Dependencies
+# Forked Dependencies
 
-This repository includes modified copies of the following external packages for academic non-commercial use.
+This project uses forked versions of external packages with modifications for Python 3.12 compatibility.
 
 ## TensorPotential
 
-- **Original Source**: https://github.com/ICAMS/TensorPotential
+- **Original**: https://github.com/ICAMS/TensorPotential
+- **Fork**: https://github.com/MaximilianAch/TensorPotential
 - **License**: Academic Software License (ASL) v1.0
 - **Copyright**: Ruhr University Bochum
-- **Modifications Made** (2026-01-14):
+- **Modifications**:
   - `setup.py`: Hardcoded version to '0.2.0+19.gfa5b8b0', added `python_requires='<3.14'`
-  - `pyproject.toml`: Updated Python version constraint and dependencies
+  - `pyproject.toml`: Updated Python version constraint to `>=3.12,<3.14` and dependencies
 
 ## python-ace (pacemaker)
 
-- **Original Source**: https://github.com/ICAMS/python-ace
+- **Original**: https://github.com/ICAMS/python-ace
+- **Fork**: https://github.com/MaximilianAch/python-ace
 - **License**: Academic Software License (ASL) v1.0
 - **Copyright**: Ruhr University Bochum
-- **Modifications Made** (2026-01-14):
-  - `setup.py`: [Document any modifications you made]
+- **Modifications**:
+  - Modified for Python 3.12 compatibility
 
 ## License Compliance
 
@@ -34,18 +36,19 @@ ASL v1.0 requires:
 
 **Important**: Commercial use requires separate licensing from ACEworks GmbH (contact@aceworks.works)
 
+## Why Forked?
+
+These packages are forked because:
+1. PyPI versions don't support Python 3.12 (only Python 3.9 wheels available)
+2. Modifications were needed for Python 3.12 compatibility
+3. No source distributions available on PyPI
+
 ## Installation
 
-The vendored packages are automatically installed as workspace members when you install the main package:
-
-```bash
-pip install -e .
-```
-
-or with uv:
+The forked packages are automatically installed from GitHub when you install the main package:
 
 ```bash
 uv pip install -e .
 ```
 
-Both `tensorpotential` and `pyace` will be installed automatically from the vendored copies.
+Both `tensorpotential` and `pyace` will be installed automatically from the GitHub forks.

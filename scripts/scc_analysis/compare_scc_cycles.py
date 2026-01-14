@@ -7,15 +7,15 @@ from multiprocessing import Pool
 
 num_processes = 71
 
-ML_DIR = "/home/achmaxim/Research/charge_learning/data/nio/calcs_chgml/calcs_trans3d_w_mio_minsp2_mae"
-VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio/"
-OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_histogram_nio_minsp2_mae.png"
-OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_data_nio_minsp2_mae.txt"
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/nio/calcs_chgml/calcs_trans3d_w_mio_minsp2_mae_lvl3"
+# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio/"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_histogram_nio_minsp2_mae_lvl3.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_data_nio_minsp2_mae_lvl3.txt"
 
-# ML_DIR = "/home/achmaxim/Research/charge_learning/data/cuzno/calcs_chgml/calcs_quasinano_minsp2_gridopt_mae"
-# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/cuzno/dftb_vdw_cuzno_quasinano/"
-# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_histogram_cuzno_minsp2_gridopt_mae.png"
-# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_data_cuzno_minsp2_gridopt_mae.txt"
+ML_DIR = "/home/achmaxim/Research/charge_learning/data/cuzno/calcs_chgml/calcs_quasinano_minsp2_mae_lvl3"
+VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/cuzno/dftb_vdw_cuzno_quasinano/"
+OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_histogram_cuzno_minsp2_mae_lvl3.png"
+OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_data_cuzno_minsp2_mae_lvl3.txt"
 
 def extract_scc_cycles_single(detailed_out_file):
     try:
