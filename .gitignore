@@ -16,10 +16,6 @@ qm9_depr/
 # ML models
 *.pkl
 
-# Vendored packages (installed from GitHub forks)
-src/charge_learning/ml/TensorPotential/
-src/charge_learning/ml/python-ace/
-
 # Python
 __pycache__/
 *.py[cod]
