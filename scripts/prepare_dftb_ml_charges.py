@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Combine element-specific test predictions into molecular charges for DFTB+ input.
 

@@ -7,11 +7,14 @@ import psutil
 import json
 import time
 from dataclasses import dataclass
-from typing import Optional, List
+from typing import Optional, List, Union
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import train_test_split
 from ase import Atoms
 from dscribe.descriptors import SOAP
+
+from sklearn.linear_model import Ridge
+import pandas as pd
 
 from .krr import CustomKernelRidge
 from .element_utils import (
@@ -21,6 +24,19 @@ from .element_utils import (
 )
 from .config import TrainingConfig
 from .data_splits import get_split_data
+
+try:
+    import sys
+    from pathlib import Path
+    ace_path = Path(__file__).parent / 'python-ace' / 'src'
+    if str(ace_path) not in sys.path:
+        sys.path.insert(0, str(ace_path))
+    from pyace import BBasisConfiguration, ACEBEvaluator, ACECalculator, ACEBBasisSet
+    from pyace.atomicenvironment import aseatoms_to_atomicenvironment
+    ACE_AVAILABLE = True
+except ImportError as e:
+    ACE_AVAILABLE = False
+    print(f"Warning: ACE not available: {e}")
 
 @dataclass
 class PreparedTrainingData:
@@ -40,13 +56,14 @@ class PreparedTrainingData:
 
 @dataclass
 class ModelResult:
-    lambda_reg: float
-    sigma: float
     val_mae: float
     val_rmse: float
-    model: CustomKernelRidge
+    model: Union[CustomKernelRidge, Ridge]
     y_pred_val: np.ndarray
     training_time: float
+    lambda_reg: Optional[float] = None
+    sigma: Optional[float] = None
+    alpha: Optional[float] = None
 
     def get_metric(self, metric_name: str) -> float:
         if metric_name.lower() == 'mae':
@@ -197,6 +214,208 @@ def calculate_soap_features(atoms_list, n_atoms_list, config: TrainingConfig):
 
     return all_features
 
+def convert_to_ace_dataframe(coords_list, elements_list, charges_list, n_atoms_list):
+    data = []
+    for coords, elements, charges, n_atom in zip(coords_list, elements_list, charges_list, n_atoms_list):
+        valid_coords = coords[:n_atom]
+        valid_elements = elements[:n_atom]
+        valid_charges = charges[:n_atom]
+
+        atoms = Atoms(symbols=valid_elements, positions=valid_coords)
+
+        data.append({
+            'ase_atoms': atoms,
+            'charges': valid_charges
+        })
+
+    return pd.DataFrame(data)
+
+def create_ace_basis_config(config: TrainingConfig):
+    from pyace import create_multispecies_basis_config
+
+    potential_config = {
+        'deltaSplineBins': 0.001,
+        'elements': config.dataset.species,
+        'embeddings': {
+            'ALL': {
+                'ndensity': 1,
+                'fs_parameters': [1, 1],
+                'npot': 'FinnisSinclairShiftedScaled',
+                'rho_core_cut': 200000,
+                'drho_core_cut': 250
+            }
+        },
+        'bonds': {
+            'ALL': {
+                'radbase': config.ace.radbase,
+                'rcut': config.ace.r_cut,
+                'dcut': 0.01,
+                'radparameters': config.ace.radparameters,
+                'NameOfCutoffFunction': 'cos'
+            }
+        },
+        'functions': {
+            'ALL': {
+                'nradmax_by_orders': config.ace.nradmax_by_orders,
+                'lmax_by_orders': config.ace.lmax_by_orders,
+                'nradbase': config.ace.nradbase
+            }
+        }
+    }
+
+    basis_config = create_multispecies_basis_config(potential_config)
+    return basis_config
+
+def _process_ace_molecule_batch(batch_data):
+    molecules_data, basis_config, r_cut, func_ind_shift, num_funcs = batch_data
+
+    beval = ACEBEvaluator(basis_config)
+    calc = ACECalculator(beval)
+
+    batch_projections = []
+    batch_charges = []
+    batch_elements = []
+
+    for atoms, charges in molecules_data:
+        ae = aseatoms_to_atomicenvironment(atoms, cutoff=r_cut)
+        calc.compute(ae, compute_projections=True)
+
+        projections = calc.projections
+        symbols = atoms.get_chemical_symbols()
+
+        for atom_idx, (species_type, proj) in enumerate(zip(ae.species_type, projections)):
+            f_shift = func_ind_shift[species_type]
+            n_func = len(proj)
+
+            full_proj = np.zeros(num_funcs, dtype=np.float64)
+            full_proj[f_shift:f_shift + n_func] = proj
+
+            batch_projections.append(full_proj)
+            batch_charges.append(charges[atom_idx])
+            batch_elements.append(symbols[atom_idx])
+
+    return (
+        np.array(batch_projections, dtype=np.float64),
+        np.array(batch_charges, dtype=np.float64),
+        np.array(batch_elements, dtype=object),
+        len(molecules_data)
+    )
+
+def calculate_ace_features(df, config: TrainingConfig, batch_size: int = 500):
+    print("Setting up ACE basis configuration...")
+    basis_config = create_ace_basis_config(config)
+
+    beval = ACEBEvaluator(basis_config)
+    calc = ACECalculator(beval)
+
+    bbasis_set = ACEBBasisSet(basis_config)
+    func_ind_shift = []
+    num_funcs = 0
+    for br1, br in zip(bbasis_set.basis_rank1, bbasis_set.basis):
+        func_ind_shift.append(num_funcs)
+        num_funcs += len(br1) + len(br)
+
+    total_atoms = sum(len(row['ase_atoms']) for _, row in df.iterrows())
+
+    print(f"ACE Basis Info:")
+    print(f"  Structures: {len(df)}")
+    print(f"  Total atoms: {total_atoms}")
+    print(f"  Basis functions: {num_funcs}")
+
+    n_workers = config.ace.n_workers if config.ace.n_workers > 1 else 1
+
+    print(f"Calculating ACE features...")
+    print(f"  Using {n_workers} worker(s)")
+
+    try:
+        from tqdm import tqdm
+        use_tqdm = True
+    except ImportError:
+        use_tqdm = False
+        print("  (Install tqdm for progress bar: pip install tqdm)")
+
+    design_matrix = np.zeros((total_atoms, num_funcs), dtype=np.float64)
+    charges_array = np.zeros(total_atoms, dtype=np.float64)
+    elements_array = np.empty(total_atoms, dtype=object)
+
+    atom_counter = 0
+
+    if n_workers > 1:
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+        import multiprocessing as mp
+
+        actual_workers = min(n_workers, mp.cpu_count())
+        print(f"  Parallel processing with {actual_workers} workers")
+
+        molecules_per_chunk = max(25, len(df) // (actual_workers * 2))
+        num_chunks = (len(df) + molecules_per_chunk - 1) // molecules_per_chunk
+        print(f"  Chunk size: {molecules_per_chunk} molecules/chunk, {num_chunks} chunks total")
+
+        molecules_data = [(row['ase_atoms'], row['charges']) for _, row in df.iterrows()]
+
+        chunks = [
+            molecules_data[i:i+molecules_per_chunk]
+            for i in range(0, len(molecules_data), molecules_per_chunk)
+        ]
+
+        batch_args = [
+            (chunk, basis_config, config.ace.r_cut, func_ind_shift, num_funcs)
+            for chunk in chunks
+        ]
+
+        with ProcessPoolExecutor(max_workers=actual_workers) as executor:
+            if use_tqdm:
+                pbar = tqdm(total=len(df), desc="Processing molecules", smoothing=0.1)
+
+            futures = {executor.submit(_process_ace_molecule_batch, args): i
+                      for i, args in enumerate(batch_args)}
+
+            for future in as_completed(futures):
+                batch_projections, batch_charges, batch_elements, n_mols = future.result()
+
+                n_atoms_batch = len(batch_projections)
+                design_matrix[atom_counter:atom_counter+n_atoms_batch] = batch_projections
+                charges_array[atom_counter:atom_counter+n_atoms_batch] = batch_charges
+                elements_array[atom_counter:atom_counter+n_atoms_batch] = batch_elements
+                atom_counter += n_atoms_batch
+
+                if use_tqdm:
+                    pbar.update(n_mols)
+
+            if use_tqdm:
+                pbar.close()
+    else:
+        print("  Sequential processing (n_workers=1)")
+        iterator = tqdm(df.iterrows(), total=len(df), desc="Processing molecules") if use_tqdm else df.iterrows()
+
+        for idx, row in iterator:
+            atoms = row['ase_atoms']
+            charges = row['charges']
+            n_atoms = len(atoms)
+
+            ae = aseatoms_to_atomicenvironment(atoms, cutoff=config.ace.r_cut)
+            calc.compute(ae, compute_projections=True)
+
+            projections = calc.projections
+            symbols = atoms.get_chemical_symbols()
+
+            for atom_idx, (species_type, proj) in enumerate(zip(ae.species_type, projections)):
+                f_shift = func_ind_shift[species_type]
+                n_func = len(proj)
+
+                design_matrix[atom_counter, f_shift:f_shift + n_func] = proj
+                charges_array[atom_counter] = charges[atom_idx]
+                elements_array[atom_counter] = symbols[atom_idx]
+                atom_counter += 1
+
+            if not use_tqdm and idx % 100 == 0:
+                print(f"  Processed {idx}/{len(df)} molecules ({atom_counter}/{total_atoms} atoms)")
+
+    if not use_tqdm:
+        print(f"  Completed: {len(df)} molecules, {atom_counter} atoms")
+
+    return design_matrix, charges_array, elements_array, num_funcs
+
 def extract_element_features_and_targets(soap_features, elements_list, charges_list, n_atoms_list, target_element):
     X_features = []
     y_targets = []
@@ -309,6 +528,106 @@ def prepare_training_data(config: TrainingConfig) -> PreparedTrainingData:
         config=config
     )
 
+def prepare_ace_training_data(config: TrainingConfig) -> PreparedTrainingData:
+    print(f"\n=== Preparing ACE training data for {config.target_element} ===")
+    print_memory_usage("at start")
+
+    data_splits = load_data(config)
+    X_coords_train, X_elements_train, y_charges_train, n_atoms_train = data_splits['train']
+    X_coords_val, X_elements_val, y_charges_val, n_atoms_val = data_splits['val']
+    X_coords_test, X_elements_test, y_charges_test, n_atoms_test = data_splits['test']
+
+    print(f"\n=== Dataset Statistics ===")
+    stats = get_element_statistics(X_coords_train, X_elements_train, y_charges_train, n_atoms_train)
+    print_element_statistics(stats)
+
+    print(f"\n=== Filtering data for {config.target_element} atoms ===")
+
+    train_filtered = filter_molecular_data_by_element(
+        X_coords_train, X_elements_train, y_charges_train, n_atoms_train, config.target_element
+    )
+    val_filtered = filter_molecular_data_by_element(
+        X_coords_val, X_elements_val, y_charges_val, n_atoms_val, config.target_element
+    )
+
+    X_coords_train_filt = train_filtered['coordinates']
+    X_elements_train_filt = train_filtered['elements']
+    y_charges_train_filt = train_filtered['charges']
+    n_atoms_train_filt = train_filtered['n_atoms']
+
+    X_coords_val_filt = val_filtered['coordinates']
+    X_elements_val_filt = val_filtered['elements']
+    y_charges_val_filt = val_filtered['charges']
+    n_atoms_val_filt = val_filtered['n_atoms']
+
+    print(f"\n=== Converting to ACE DataFrame format ===")
+    train_df = convert_to_ace_dataframe(
+        X_coords_train_filt, X_elements_train_filt, y_charges_train_filt, n_atoms_train_filt
+    )
+    val_df = convert_to_ace_dataframe(
+        X_coords_val_filt, X_elements_val_filt, y_charges_val_filt, n_atoms_val_filt
+    )
+
+    print(f"  Train: {len(train_df)} molecules")
+    print(f"  Val: {len(val_df)} molecules")
+
+    print("\n=== Calculating ACE features ===")
+    X_train, y_train, elements_train, num_funcs_train = calculate_ace_features(train_df, config)
+    print(f"Training ACE calculation complete.")
+    print_memory_usage("after training ACE")
+
+    X_val, y_val, elements_val, num_funcs_val = calculate_ace_features(val_df, config)
+    print(f"Validation ACE calculation complete.")
+    print_memory_usage("after validation ACE")
+
+    print(f"\n=== Extracting {config.target_element}-specific features and targets ===")
+
+    train_mask = elements_train == config.target_element
+    val_mask = elements_val == config.target_element
+
+    X_train_element = X_train[train_mask]
+    y_train_element = y_train[train_mask]
+
+    X_val_element = X_val[val_mask]
+    y_val_element = y_val[val_mask]
+
+    print(f"Training data: {X_train_element.shape} features -> {y_train_element.shape} charges")
+    print(f"Validation data: {X_val_element.shape} features -> {y_val_element.shape} charges")
+
+    atom_counts_train = train_df['ase_atoms'].map(len).values
+    atom_counts_val = val_df['ase_atoms'].map(len).values
+
+    train_mol_indices = np.repeat(np.arange(len(train_df)), atom_counts_train)[train_mask]
+    val_mol_indices = np.repeat(np.arange(len(val_df)), atom_counts_val)[val_mask]
+
+    n_train_molecules = len(train_df)
+    n_val_molecules = len(val_df)
+
+    print("Cleaning up intermediate variables...")
+    del train_df, val_df, X_train, X_val, y_train, y_val, elements_train, elements_val
+    gc.collect()
+    print_memory_usage("after preparing data")
+
+    print(f"\n{config.target_element} charge statistics:")
+    print(f"  Training - mean: {np.mean(y_train_element):.4f}, std: {np.std(y_train_element):.4f}, range: [{np.min(y_train_element):.4f}, {np.max(y_train_element):.4f}]")
+    print(f"  Validation - mean: {np.mean(y_val_element):.4f}, std: {np.std(y_val_element):.4f}, range: [{np.min(y_val_element):.4f}, {np.max(y_val_element):.4f}]")
+
+    return PreparedTrainingData(
+        X_train=X_train_element,
+        y_train=y_train_element,
+        X_val=X_val_element,
+        y_val=y_val_element,
+        X_coords_test=X_coords_test,
+        X_elements_test=X_elements_test,
+        y_charges_test=y_charges_test,
+        n_atoms_test=n_atoms_test,
+        n_train_molecules=n_train_molecules,
+        n_val_molecules=n_val_molecules,
+        train_molecule_indices=train_mol_indices,
+        val_molecule_indices=val_mol_indices,
+        config=config
+    )
+
 def train_single_model(
     data: PreparedTrainingData,
     lambda_reg: float,
@@ -349,45 +668,108 @@ def train_single_model(
             print(f"  Pred: {y_pred_val[i]:.3f}, True: {data.y_val[i]:.3f}")
 
     return ModelResult(
-        lambda_reg=lambda_reg,
-        sigma=sigma,
         val_mae=mae,
         val_rmse=rmse,
         model=model,
         y_pred_val=y_pred_val,
-        training_time=training_time
+        training_time=training_time,
+        lambda_reg=lambda_reg,
+        sigma=sigma
+    )
+
+def train_single_ridge_model(
+    data: PreparedTrainingData,
+    alpha: float,
+    verbose: bool = True
+) -> ModelResult:
+    if verbose:
+        print(f"\n=== Training {data.config.target_element}-specific Ridge Regression model ===")
+        print(f"  alpha: {alpha:.2e}")
+        print(f"  fit_intercept: {data.config.ridge.fit_intercept}")
+
+    start_time = time.time()
+
+    model = Ridge(
+        alpha=alpha,
+        fit_intercept=data.config.ridge.fit_intercept,
+        random_state=data.config.seed
+    )
+    if verbose:
+        print("Fitting model...")
+    model.fit(data.X_train, data.y_train)
+
+    if verbose:
+        print("\n=== Making predictions ===")
+    y_pred_val = model.predict(data.X_val)
+
+    training_time = time.time() - start_time
+
+    if verbose:
+        print("\n=== Evaluation ===")
+    mae = mean_absolute_error(data.y_val, y_pred_val)
+    rmse = np.sqrt(mean_squared_error(data.y_val, y_pred_val))
+
+    if verbose:
+        print(f"Validation MAE: {mae:.4f}")
+        print(f"Validation RMSE: {rmse:.4f}")
+        print(f"Training time: {training_time:.2f}s")
+
+        print(f"\nExample predictions vs targets:")
+        for i in range(min(5, len(data.y_val))):
+            print(f"  Pred: {y_pred_val[i]:.3f}, True: {data.y_val[i]:.3f}")
+
+    return ModelResult(
+        val_mae=mae,
+        val_rmse=rmse,
+        model=model,
+        y_pred_val=y_pred_val,
+        training_time=training_time,
+        alpha=alpha
     )
 
 def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, is_best: bool = True):
+    is_ridge = data.config.descriptor_type == 'ace'
+    model_type = 'ridge' if is_ridge else 'krr'
+    descriptor = 'ACE' if is_ridge else 'SOAP'
+
     model_dir = os.path.join(data.config.output_dir, 'models')
     os.makedirs(model_dir, exist_ok=True)
-    model_filename = os.path.join(model_dir, f'krr_model_{data.config.target_element}.pkl')
+    model_filename = os.path.join(model_dir, f'{model_type}_model_{data.config.target_element}.pkl')
 
-    with open(model_filename, 'wb') as f:
-        pickle.dump({
-            'model': result.model,
-            'config': data.config.to_dict(),
-            'target_element': data.config.target_element,
-            'hyperparameters': {
-                'lambda_reg': result.lambda_reg,
-                'sigma': result.sigma,
-                'kernel': data.config.krr.kernel
-            },
-            'performance': {
-                'val_mae': result.val_mae,
-                'val_rmse': result.val_rmse
-            },
-            'training_stats': {
-                'n_train_atoms': len(data.y_train),
-                'n_val_atoms': len(data.y_val),
-                'n_train_molecules': data.n_train_molecules,
-                'n_val_molecules': data.n_val_molecules,
-                'training_time_seconds': result.training_time
-            },
-            'is_best_from_grid_search': is_best
-        }, f)
+    hyperparameters = {}
+    if is_ridge:
+        hyperparameters = {
+            'alpha': result.alpha,
+            'fit_intercept': data.config.ridge.fit_intercept
+        }
+    else:
+        hyperparameters = {
+            'lambda_reg': result.lambda_reg,
+            'sigma': result.sigma,
+            'kernel': data.config.krr.kernel
+        }
 
-    print(f"\nModel saved to: {model_filename}")
+    # with open(model_filename, 'wb') as f:
+    #     pickle.dump({
+    #         'model': result.model,
+    #         'config': data.config.to_dict(),
+    #         'target_element': data.config.target_element,
+    #         'hyperparameters': hyperparameters,
+    #         'performance': {
+    #             'val_mae': result.val_mae,
+    #             'val_rmse': result.val_rmse
+    #         },
+    #         'training_stats': {
+    #             'n_train_atoms': len(data.y_train),
+    #             'n_val_atoms': len(data.y_val),
+    #             'n_train_molecules': data.n_train_molecules,
+    #             'n_val_molecules': data.n_val_molecules,
+    #             'training_time_seconds': result.training_time
+    #         },
+    #         'is_best_from_grid_search': is_best
+    #     }, f)
+
+    # print(f"\nModel saved to: {model_filename}")
 
     print(f"\n=== Making predictions on test set ===")
 
@@ -398,17 +780,30 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     print(f"Test data filtered: {len(test_filtered['coordinates'])} molecules containing {data.config.target_element}")
 
     if len(test_filtered['coordinates']) > 0:
-        atoms_test = convert_to_ase_atoms(
-            test_filtered['coordinates'], test_filtered['elements'], data.config.dataset.species
-        )
+        if is_ridge:
+            test_df = convert_to_ace_dataframe(
+                test_filtered['coordinates'], test_filtered['elements'],
+                test_filtered['charges'], test_filtered['n_atoms']
+            )
+            X_test_full, y_test_full, elements_test, _ = calculate_ace_features(test_df, data.config)
+            print(f"Test ACE calculation complete.")
 
-        soap_test = calculate_soap_features(atoms_test, test_filtered['n_atoms'], data.config)
-        print(f"Test SOAP calculation complete.")
+            test_mask = elements_test == data.config.target_element
 
-        X_test, y_test, _ = extract_element_features_and_targets(
-            soap_test, test_filtered['elements'], test_filtered['charges'],
-            test_filtered['n_atoms'], data.config.target_element
-        )
+            X_test = X_test_full[test_mask]
+            y_test = y_test_full[test_mask]
+        else:
+            atoms_test = convert_to_ase_atoms(
+                test_filtered['coordinates'], test_filtered['elements'], data.config.dataset.species
+            )
+
+            soap_test = calculate_soap_features(atoms_test, test_filtered['n_atoms'], data.config)
+            print(f"Test SOAP calculation complete.")
+
+            X_test, y_test, _ = extract_element_features_and_targets(
+                soap_test, test_filtered['elements'], test_filtered['charges'],
+                test_filtered['n_atoms'], data.config.target_element
+            )
 
         print(f"Test data: {X_test.shape} features -> {y_test.shape} charges")
 
@@ -443,7 +838,10 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
 
         print(f"Test predictions saved to: {test_pred_filename}")
 
-        del atoms_test, soap_test, X_test, y_test, y_pred_test
+        if is_ridge:
+            del test_df, X_test_full, X_test, y_test, y_pred_test
+        else:
+            del atoms_test, soap_test, X_test, y_test, y_pred_test
         gc.collect()
 
     print(f"\n{data.config.target_element}-based charge prediction model trained successfully!")
@@ -479,7 +877,7 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     }
     full_element_name = element_names.get(data.config.target_element, data.config.target_element)
 
-    plt.title(f'SOAP + KRR {full_element_name}\nMAE: {result.val_mae:.4f}, RMSE: {result.val_rmse:.4f}', fontsize=22)
+    plt.title(f'{descriptor} + {model_type.upper()} {full_element_name}\nMAE: {result.val_mae:.4f}, RMSE: {result.val_rmse:.4f}', fontsize=22)
     plt.legend()
     plt.grid(True, alpha=0.3)
 
@@ -506,23 +904,28 @@ def generate_learning_curve(
     print(f"\n{'='*70}")
     print(f"Generating learning curve with best hyperparameters")
     print(f"lambda_reg={best_lambda:.2e}, sigma={best_sigma:.2e}")
-    print(f"Train sizes: {train_sizes}")
+    print(f"Train sizes (molecules): {train_sizes}")
     print(f"{'='*70}")
 
     results = []
-    max_size = len(data.y_train)
+    unique_molecules = np.unique(data.train_molecule_indices)
+    max_molecules = len(unique_molecules)
 
     for size in sorted(train_sizes):
-        if size > max_size:
-            print(f"Warning: Requested train_size {size} exceeds available data {max_size}, skipping")
+        if size > max_molecules:
+            print(f"Warning: Requested train_size {size} molecules exceeds available {max_molecules} molecules, skipping")
             continue
 
-        print(f"\nTraining with {size} atoms...")
+        selected_molecules = unique_molecules[:size]
+        atom_mask = np.isin(data.train_molecule_indices, selected_molecules)
 
-        X_train_subset = data.X_train[:size]
-        y_train_subset = data.y_train[:size]
-        mol_indices_subset = data.train_molecule_indices[:size]
-        n_molecules = len(np.unique(mol_indices_subset))
+        X_train_subset = data.X_train[atom_mask]
+        y_train_subset = data.y_train[atom_mask]
+
+        n_molecules = size
+        n_atoms = len(X_train_subset)
+
+        print(f"\nTraining with {n_molecules} molecules ({n_atoms} atoms)...")
 
         start_time = time.time()
         model = CustomKernelRidge(lambda_reg=best_lambda, kernel=data.config.krr.kernel, sigma=best_sigma)
@@ -534,14 +937,14 @@ def generate_learning_curve(
         val_rmse = np.sqrt(mean_squared_error(data.y_val, y_pred_val))
 
         results.append(LearningCurvePoint(
-            train_size=size,
+            train_size=n_atoms,
             n_molecules=n_molecules,
             val_mae=val_mae,
             val_rmse=val_rmse,
             training_time=training_time
         ))
 
-        print(f"  Selected train size {size}, ({n_molecules} molecules): MAE={val_mae:.6f}, RMSE={val_rmse:.6f}, Time={training_time:.2f}s")
+        print(f"  Train size: {n_molecules} molecules ({n_atoms} atoms): MAE={val_mae:.6f}, RMSE={val_rmse:.6f}, Time={training_time:.2f}s")
 
         del model, y_pred_val
         gc.collect()
@@ -814,6 +1217,18 @@ def save_grid_search_summary(
 def train_model_with_grid_search(config: TrainingConfig):
     print(f"Training {config.target_element}-specific charge prediction model")
     print(f"Dataset: {config.dataset.name}")
+    print(f"Descriptor: {config.descriptor_type.upper()}")
+
+    if config.descriptor_type == 'soap':
+        return train_model_with_grid_search_soap(config)
+    elif config.descriptor_type == 'ace':
+        if not ACE_AVAILABLE:
+            raise RuntimeError("ACE descriptor requested but ACE modules not available")
+        return train_model_with_grid_search_ace(config)
+    else:
+        raise ValueError(f"Unknown descriptor type: {config.descriptor_type}")
+
+def train_model_with_grid_search_soap(config: TrainingConfig):
     print(f"\nHyperparameters:")
     print(f"  SOAP: r_cut={config.soap.r_cut}, n_max={config.soap.n_max}, l_max={config.soap.l_max}")
     print(f"  KRR: lambda={config.krr.lambda_reg}, sigma={config.krr.sigma}, kernel={config.krr.kernel}")
@@ -908,30 +1323,30 @@ def train_model_with_grid_search(config: TrainingConfig):
             os.makedirs(model_dir, exist_ok=True)
             model_filename = os.path.join(model_dir, f'krr_model_{config.target_element}.pkl')
 
-            with open(model_filename, 'wb') as f:
-                pickle.dump({
-                    'model': result.model,
-                    'config': config.to_dict(),
-                    'target_element': config.target_element,
-                    'hyperparameters': {
-                        'lambda_reg': result.lambda_reg,
-                        'sigma': result.sigma,
-                        'kernel': config.krr.kernel
-                    },
-                    'performance': {
-                        'val_mae': result.val_mae,
-                        'val_rmse': result.val_rmse
-                    },
-                    'training_stats': {
-                        'n_train_atoms': len(data.y_train),
-                        'n_val_atoms': len(data.y_val),
-                        'n_train_molecules': data.n_train_molecules,
-                        'n_val_molecules': data.n_val_molecules,
-                        'training_time_seconds': result.training_time
-                    },
-                    'is_best_from_grid_search': True
-                }, f)
-            print(f"Best model saved to: {model_filename}")
+            # with open(model_filename, 'wb') as f:
+            #     pickle.dump({
+            #         'model': result.model,
+            #         'config': config.to_dict(),
+            #         'target_element': config.target_element,
+            #         'hyperparameters': {
+            #             'lambda_reg': result.lambda_reg,
+            #             'sigma': result.sigma,
+            #             'kernel': config.krr.kernel
+            #         },
+            #         'performance': {
+            #             'val_mae': result.val_mae,
+            #             'val_rmse': result.val_rmse
+            #         },
+            #         'training_stats': {
+            #             'n_train_atoms': len(data.y_train),
+            #             'n_val_atoms': len(data.y_val),
+            #             'n_train_molecules': data.n_train_molecules,
+            #             'n_val_molecules': data.n_val_molecules,
+            #             'training_time_seconds': result.training_time
+            #         },
+            #         'is_best_from_grid_search': True
+            #     }, f)
+            # print(f"Best model saved to: {model_filename}")
         else:
             del result.model
             gc.collect()
@@ -969,6 +1384,340 @@ def train_model_with_grid_search(config: TrainingConfig):
     print(f"\n{'='*60}")
     print(f"Grid search complete!")
     print(f"Best model: lambda={best_result.lambda_reg:.2e}, sigma={best_result.sigma:.2e}")
+    print(f"Best validation {metric_name.upper()}: {best_metric:.4f}")
+    if total_grid_search_time > 60:
+        print(f"Total training time: {total_grid_search_time/60:.2f} min ({total_grid_search_time:.2f} s)")
+    else:
+        print(f"Total training time: {total_grid_search_time:.2f} s")
+    print(f"{'='*60}")
+
+    print("\n=== Final Memory Cleanup ===")
+    del data, results, best_result
+    gc.collect()
+    print("Final cleanup completed")
+    print_memory_usage("after final cleanup")
+
+def generate_learning_curve_ridge(
+    data: PreparedTrainingData,
+    best_alpha: float,
+    train_sizes: List[int]
+) -> List[LearningCurvePoint]:
+    print(f"\n{'='*70}")
+    print(f"Generating learning curve with best hyperparameters")
+    print(f"alpha={best_alpha:.2e}")
+    print(f"Train sizes (molecules): {train_sizes}")
+    print(f"{'='*70}")
+
+    results = []
+    unique_molecules = np.unique(data.train_molecule_indices)
+    max_molecules = len(unique_molecules)
+
+    for size in sorted(train_sizes):
+        if size > max_molecules:
+            print(f"Warning: Requested train_size {size} molecules exceeds available {max_molecules} molecules, skipping")
+            continue
+
+        selected_molecules = unique_molecules[:size]
+        atom_mask = np.isin(data.train_molecule_indices, selected_molecules)
+
+        X_train_subset = data.X_train[atom_mask]
+        y_train_subset = data.y_train[atom_mask]
+
+        n_molecules = size
+        n_atoms = len(X_train_subset)
+
+        print(f"\nTraining with {n_molecules} molecules ({n_atoms} atoms)...")
+
+        start_time = time.time()
+        model = Ridge(alpha=best_alpha, fit_intercept=data.config.ridge.fit_intercept, random_state=data.config.seed)
+        model.fit(X_train_subset, y_train_subset)
+        training_time = time.time() - start_time
+
+        y_pred_val = model.predict(data.X_val)
+        val_mae = mean_absolute_error(data.y_val, y_pred_val)
+        val_rmse = np.sqrt(mean_squared_error(data.y_val, y_pred_val))
+
+        results.append(LearningCurvePoint(
+            train_size=n_atoms,
+            n_molecules=n_molecules,
+            val_mae=val_mae,
+            val_rmse=val_rmse,
+            training_time=training_time
+        ))
+
+        print(f"  Train size: {n_molecules} molecules ({n_atoms} atoms): MAE={val_mae:.6f}, RMSE={val_rmse:.6f}, Time={training_time:.2f}s")
+
+        del model, y_pred_val
+        gc.collect()
+
+    print(f"\n{'='*70}")
+    print(f"Learning curve generation complete")
+    print(f"{'='*70}")
+
+    return results
+
+def save_grid_search_summary_ridge(
+    results: List[ModelResult],
+    best_result: ModelResult,
+    config: TrainingConfig,
+    total_time: float,
+    data: PreparedTrainingData,
+    learning_curve_points: Optional[List[LearningCurvePoint]] = None
+):
+    summary_dir = os.path.join(config.output_dir, 'grid_search_results')
+    os.makedirs(summary_dir, exist_ok=True)
+
+    metric_name = config.ridge.selection_metric
+
+    summary_data = {
+        'target_element': config.target_element,
+        'dataset': config.dataset.name,
+        'descriptor': 'ACE',
+        'model': 'Ridge',
+        'selection_metric': metric_name,
+        'ace_config': {
+            'r_cut': config.ace.r_cut,
+            'nradmax_by_orders': config.ace.nradmax_by_orders,
+            'lmax_by_orders': config.ace.lmax_by_orders,
+            'nradbase': config.ace.nradbase
+        },
+        'training_statistics': {
+            'n_train_atoms': len(data.y_train),
+            'n_train_molecules': data.n_train_molecules,
+            'n_val_atoms': len(data.y_val),
+            'n_val_molecules': data.n_val_molecules
+        },
+        'best_hyperparameters': {
+            'alpha': best_result.alpha,
+            'val_mae': best_result.val_mae,
+            'val_rmse': best_result.val_rmse,
+            'training_time_seconds': best_result.training_time
+        },
+        'timing': {
+            'total_training_time_seconds': total_time,
+            'total_training_time_formatted': f"{total_time/60:.2f} min" if total_time > 60 else f"{total_time:.2f} s"
+        },
+        'all_results': [
+            {
+                'alpha': r.alpha,
+                'val_mae': r.val_mae,
+                'val_rmse': r.val_rmse,
+                'training_time_seconds': r.training_time,
+                'is_best': (r.alpha == best_result.alpha)
+            }
+            for r in results
+        ]
+    }
+
+    if learning_curve_points is not None:
+        summary_data['learning_curve'] = {
+            'enabled': True,
+            'points': [
+                {
+                    'train_size_atoms': pt.train_size,
+                    'train_size_molecules': pt.n_molecules,
+                    'val_mae': pt.val_mae,
+                    'val_rmse': pt.val_rmse,
+                    'training_time_seconds': pt.training_time
+                }
+                for pt in learning_curve_points
+            ]
+        }
+
+    json_file = os.path.join(summary_dir, f'grid_search_summary_{config.target_element}.json')
+    with open(json_file, 'w') as f:
+        json.dump(summary_data, f, indent=2)
+
+    print(f"\nGrid search JSON summary saved to: {json_file}")
+
+    txt_file = os.path.join(summary_dir, f'grid_search_summary_{config.target_element}.txt')
+    with open(txt_file, 'w') as f:
+        f.write(f"Ridge Regression Grid Search Summary - {config.target_element}\n")
+        f.write(f"{'='*70}\n\n")
+        f.write(f"Dataset: {config.dataset.name}\n")
+        f.write(f"Descriptor: ACE\n")
+        f.write(f"Selection Metric: {metric_name.upper()}\n\n")
+        f.write(f"ACE Configuration:\n")
+        f.write(f"  r_cut: {config.ace.r_cut}\n")
+        f.write(f"  nradmax_by_orders: {config.ace.nradmax_by_orders}\n")
+        f.write(f"  lmax_by_orders: {config.ace.lmax_by_orders}\n")
+        f.write(f"  nradbase: {config.ace.nradbase}\n\n")
+        f.write(f"Training Statistics:\n")
+        f.write(f"  Train atoms: {len(data.y_train)}\n")
+        f.write(f"  Train molecules: {data.n_train_molecules}\n")
+        f.write(f"  Val atoms: {len(data.y_val)}\n")
+        f.write(f"  Val molecules: {data.n_val_molecules}\n\n")
+        f.write(f"Best Hyperparameters:\n")
+        f.write(f"  alpha: {best_result.alpha:.2e}\n")
+        f.write(f"  Validation MAE: {best_result.val_mae:.6f}\n")
+        f.write(f"  Validation RMSE: {best_result.val_rmse:.6f}\n")
+        f.write(f"  Training time: {best_result.training_time:.2f}s\n\n")
+        f.write(f"Total Training Time: {summary_data['timing']['total_training_time_formatted']}\n\n")
+        f.write(f"All Grid Search Results:\n")
+        f.write(f"{'Alpha':<15} {'Val MAE':<15} {'Val RMSE':<15} {'Time (s)':<15} {'Best':<10}\n")
+        f.write(f"{'-'*70}\n")
+        for r in results:
+            is_best_marker = '*' if r.alpha == best_result.alpha else ''
+            f.write(f"{r.alpha:<15.2e} {r.val_mae:<15.6f} {r.val_rmse:<15.6f} {r.training_time:<15.2f} {is_best_marker:<10}\n")
+
+        if learning_curve_points is not None:
+            f.write(f"\n\nLearning Curve:\n")
+            f.write(f"{'Train Atoms':<12} {'Molecules':<12} {'Val MAE':<15} {'Val RMSE':<15} {'Time (s)':<15}\n")
+            f.write(f"{'-'*70}\n")
+            for pt in learning_curve_points:
+                f.write(f"{pt.train_size:<12} {pt.n_molecules:<12} {pt.val_mae:<15.6f} {pt.val_rmse:<15.6f} {pt.training_time:<15.2f}\n")
+
+    print(f"Grid search text summary saved to: {txt_file}")
+
+def train_model_with_grid_search_ace(config: TrainingConfig):
+    print(f"\nHyperparameters:")
+    print(f"  ACE: r_cut={config.ace.r_cut}, nradmax={config.ace.nradmax_by_orders}, lmax={config.ace.lmax_by_orders}")
+    print(f"  Ridge: alpha={config.ridge.alpha}, fit_intercept={config.ridge.fit_intercept}")
+    print(f"  Species: {config.dataset.species}")
+
+    if not config.ridge.is_grid_search():
+        print("\n=== Training single model (no grid search) ===")
+        single_model_start_time = time.time()
+
+        data = prepare_ace_training_data(config)
+
+        alpha = config.ridge.alpha if isinstance(config.ridge.alpha, float) else config.ridge.alpha[0]
+
+        result = train_single_ridge_model(data, alpha, verbose=True)
+        save_model_and_predictions(result, data, is_best=True)
+
+        total_time = time.time() - single_model_start_time
+
+        if config.learning_curve.enabled:
+            learning_curve_points = generate_learning_curve_ridge(
+                data=data,
+                best_alpha=alpha,
+                train_sizes=config.learning_curve.train_sizes
+            )
+            save_learning_curve(learning_curve_points, config.output_dir, config.target_element)
+            plot_learning_curve(
+                learning_curve_points,
+                config.output_dir,
+                config.target_element,
+                config.dataset.name,
+                full_training_result=result,
+                full_training_data=data
+            )
+
+        print(f"\n=== Training Complete ===")
+        if total_time > 60:
+            print(f"Total time: {total_time/60:.2f} min ({total_time:.2f} s)")
+        else:
+            print(f"Total time: {total_time:.2f} s")
+
+        print("\n=== Final Memory Cleanup ===")
+        del data, result
+        gc.collect()
+        print("Final cleanup completed")
+        print_memory_usage("after final cleanup")
+        return
+
+    print("\n=== Starting hyperparameter grid search ===")
+    alpha_values = config.ridge.get_grid_params()
+    n_combinations = len(alpha_values)
+    print(f"Total combinations to evaluate: {n_combinations}")
+    print(f"Parameter grid:")
+    print(f"  alpha: {alpha_values}")
+    print(f"Selection metric: {config.ridge.selection_metric.upper()}")
+
+    grid_search_start_time = time.time()
+
+    data = prepare_ace_training_data(config)
+
+    results: List[ModelResult] = []
+    best_result: Optional[ModelResult] = None
+    best_metric = float('inf')
+    metric_name = config.ridge.selection_metric
+
+    for idx, alpha in enumerate(alpha_values, 1):
+        print(f"\n{'='*60}")
+        print(f"Training model {idx}/{n_combinations}: alpha={alpha:.2e}")
+        print(f"{'='*60}")
+
+        result = train_single_ridge_model(data, alpha, verbose=False)
+        results.append(result)
+
+        print(f"Results: MAE={result.val_mae:.4f}, RMSE={result.val_rmse:.4f}, Time={result.training_time:.2f}s")
+
+        current_metric = result.get_metric(metric_name)
+        if current_metric < best_metric:
+            if best_result is not None:
+                del best_result.model
+                gc.collect()
+
+            best_metric = current_metric
+            best_result = result
+            print(f"*** New best model! ({metric_name.upper()}: {best_metric:.4f}) ***")
+            print(f"Saving best model...")
+
+            model_dir = os.path.join(config.output_dir, 'models')
+            os.makedirs(model_dir, exist_ok=True)
+            model_filename = os.path.join(model_dir, f'ridge_model_{config.target_element}.pkl')
+
+            # with open(model_filename, 'wb') as f:
+            #     pickle.dump({
+            #         'model': result.model,
+            #         'config': config.to_dict(),
+            #         'target_element': config.target_element,
+            #         'hyperparameters': {
+            #             'alpha': result.alpha,
+            #             'fit_intercept': config.ridge.fit_intercept
+            #         },
+            #         'performance': {
+            #             'val_mae': result.val_mae,
+            #             'val_rmse': result.val_rmse
+            #         },
+            #         'training_stats': {
+            #             'n_train_atoms': len(data.y_train),
+            #             'n_val_atoms': len(data.y_val),
+            #             'n_train_molecules': data.n_train_molecules,
+            #             'n_val_molecules': data.n_val_molecules,
+            #             'training_time_seconds': result.training_time
+            #         },
+            #         'is_best_from_grid_search': True
+            #     }, f)
+            # print(f"Best model saved to: {model_filename}")
+        else:
+            del result.model
+            gc.collect()
+
+    total_grid_search_time = time.time() - grid_search_start_time
+
+    learning_curve_points = None
+    if config.learning_curve.enabled:
+        learning_curve_points = generate_learning_curve_ridge(
+            data=data,
+            best_alpha=best_result.alpha,
+            train_sizes=config.learning_curve.train_sizes
+        )
+        save_learning_curve(learning_curve_points, config.output_dir, config.target_element)
+        plot_learning_curve(
+            learning_curve_points,
+            config.output_dir,
+            config.target_element,
+            config.dataset.name,
+            full_training_result=best_result,
+            full_training_data=data
+        )
+
+    save_grid_search_summary_ridge(results, best_result, config, total_grid_search_time, data, learning_curve_points)
+
+    print(f"\n{'='*60}")
+    print(f"Evaluating best model on test set")
+    print(f"Best hyperparameter: alpha={best_result.alpha:.2e}")
+    print(f"Best validation {metric_name.upper()}: {best_metric:.4f}")
+    print(f"{'='*60}")
+
+    save_model_and_predictions(best_result, data, is_best=True)
+
+    print(f"\n{'='*60}")
+    print(f"Grid search complete!")
+    print(f"Best model: alpha={best_result.alpha:.2e}")
     print(f"Best validation {metric_name.upper()}: {best_metric:.4f}")
     if total_grid_search_time > 60:
         print(f"Total training time: {total_grid_search_time/60:.2f} min ({total_grid_search_time:.2f} s)")

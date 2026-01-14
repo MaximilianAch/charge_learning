@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "charge-learning"
 version = "0.1.0"
@@ -7,14 +11,26 @@ requires-python = ">=3.12"
 dependencies = [
     "ase==3.26.0",
     "dscribe>=2.1.2",
+    "ipython>=9.9.0",
     "matplotlib>=3.10.8",
     "numpy==2.3.4",
-    "psutil>=7.2.1",
+    "pyace",
     "scikit-learn>=1.8.0",
     "scipy==1.16.3",
     "tensorflow>=2.20.0",
+    "tensorpotential",
+    "tqdm>=4.66.0",
 ]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 packages = ["charge_learning"]
+
+[tool.uv.workspace]
+members = [
+    "src/charge_learning/ml/TensorPotential",
+]
+
+[tool.uv.sources]
+tensorpotential = { workspace = true, editable = true }
+pyace = { path = "src/charge_learning/ml/python-ace", editable = true }
