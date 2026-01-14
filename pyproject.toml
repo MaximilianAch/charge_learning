@@ -26,11 +26,6 @@ dependencies = [
 package-dir = {"" = "src"}
 packages = ["charge_learning"]
 
-[tool.uv.workspace]
-members = [
-    "src/charge_learning/ml/TensorPotential",
-]
-
 [tool.uv.sources]
-tensorpotential = { workspace = true, editable = true }
-pyace = { path = "src/charge_learning/ml/python-ace", editable = true }
+tensorpotential = { git = "https://github.com/MaximilianAch/TensorPotential.git", branch = "main" }
+pyace = { git = "https://github.com/MaximilianAch/python-ace.git", branch = "main" }
