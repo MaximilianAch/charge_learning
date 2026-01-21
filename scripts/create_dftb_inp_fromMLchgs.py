@@ -2,6 +2,7 @@
 import numpy as np
 from pathlib import Path
 import re
+from charge_learning.ml.periodic_table import NUM_VALENCE_ELECTRONS
 
 
 def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
@@ -40,13 +41,12 @@ def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
     input_file = calc_dir / "dftb_in.hsd"
 
     # Convert DFTB charges to initial charges (subtract neutral valence electron count)
-    neutral_charges = {'H': 1, 'C': 4, 'N': 5, 'O': 6, 'Ni': 10, 'Cu': 11, 'Zn': 12}  # Valence electrons for DFTB
     initial_charges = []
 
     for elem, pred_charge in zip(elements, predicted_charges):
-        if elem in neutral_charges:
+        if elem in NUM_VALENCE_ELECTRONS:
             # Convert DFTB charge to deviation from neutral
-            initial_charge = pred_charge - neutral_charges[elem]
+            initial_charge = pred_charge - NUM_VALENCE_ELECTRONS[elem]
             initial_charges.append(initial_charge)
         else:
             # Fallback for unexpected elements
@@ -180,12 +180,11 @@ def create_dftb_input_from_reference(mol_data, predicted_charges, output_dir, re
             for vec in lattice_vectors:
                 f.write(f"{vec[0]:24.15f} {vec[1]:24.15f} {vec[2]:24.15f}\n")
 
-    neutral_charges = {'H': 1, 'C': 4, 'N': 5, 'O': 6, 'Ni': 10, 'Cu': 11, 'Zn': 12}
     initial_charges = []
 
     for elem, pred_charge in zip(elements, predicted_charges):
-        if elem in neutral_charges:
-            initial_charge = pred_charge - neutral_charges[elem]
+        if elem in NUM_VALENCE_ELECTRONS:
+            initial_charge = pred_charge - NUM_VALENCE_ELECTRONS[elem]
             initial_charges.append(initial_charge)
         else:
             initial_charges.append(pred_charge)

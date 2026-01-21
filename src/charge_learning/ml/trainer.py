@@ -24,6 +24,7 @@ from .element_utils import (
 )
 from .config import TrainingConfig
 from .data_splits import get_split_data
+from .periodic_table import ELEMENT_TO_ATOMIC_NUMBER, ELEMENT_NAMES
 
 try:
     import sys
@@ -88,14 +89,9 @@ def print_memory_usage(stage=""):
     return memory_mb
 
 def convert_to_ase_atoms(coords, elements, species):
-    element_to_atomic_number = {
-        'C': 6, 'F': 9, 'H': 1, 'N': 7, 'O': 8,
-        'Ni': 28, 'Cu': 29, 'Zn': 30
-    }
-
     atoms_list = []
     for coord, elem in zip(coords, elements):
-        atomic_numbers = [element_to_atomic_number[e] for e in elem]
+        atomic_numbers = [ELEMENT_TO_ATOMIC_NUMBER[e] for e in elem]
         atoms = Atoms(numbers=atomic_numbers, positions=coord)
         atoms_list.append(atoms)
 
@@ -871,11 +867,7 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     plt.xlabel(f'True {data.config.target_element} Charges', fontsize=20)
     plt.ylabel(f'Predicted {data.config.target_element} Charges', fontsize=20)
 
-    element_names = {
-        'H': 'Hydrogen', 'C': 'Carbon', 'O': 'Oxygen', 'N': 'Nitrogen',
-        'Ni': 'Nickel', 'Cu': 'Copper', 'Zn': 'Zinc'
-    }
-    full_element_name = element_names.get(data.config.target_element, data.config.target_element)
+    full_element_name = ELEMENT_NAMES.get(data.config.target_element, data.config.target_element)
 
     plt.title(f'{descriptor} + {model_type.upper()} {full_element_name}\nMAE: {result.val_mae:.4f}, RMSE: {result.val_rmse:.4f}', fontsize=22)
     plt.legend()
@@ -1005,11 +997,7 @@ def plot_learning_curve(
         train_sizes_molecules.append(full_train_size_molecules)
         val_maes.append(full_training_result.val_mae)
 
-    element_names = {
-        'H': 'Hydrogen', 'C': 'Carbon', 'O': 'Oxygen', 'N': 'Nitrogen',
-        'Ni': 'Nickel', 'Cu': 'Copper', 'Zn': 'Zinc', 'F': 'Fluorine'
-    }
-    full_element_name = element_names.get(element, element)
+    full_element_name = ELEMENT_NAMES.get(element, element)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
 

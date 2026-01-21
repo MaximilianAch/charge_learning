@@ -31,14 +31,13 @@ def load_element_predictions(predictions_dir):
     predictions = {}
     predictions_path = Path(predictions_dir)
 
-    for element in ['H', 'C', 'N', 'O', 'Ni', 'Cu', 'Zn']:
-        pred_file = predictions_path / f'test_predictions_{element}.pkl'
-        if pred_file.exists():
-            with open(pred_file, 'rb') as f:
-                predictions[element] = pickle.load(f)
-                print(f"Loaded {element} predictions: {len(predictions[element]['test_predictions'])} atoms")
-        else:
-            pass
+    pred_files = list(predictions_path.glob('test_predictions_*.pkl'))
+
+    for pred_file in pred_files:
+        element = pred_file.stem.replace('test_predictions_', '')
+        with open(pred_file, 'rb') as f:
+            predictions[element] = pickle.load(f)
+            print(f"Loaded {element} predictions: {len(predictions[element]['test_predictions'])} atoms")
 
     return predictions
 
