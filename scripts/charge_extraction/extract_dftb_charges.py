@@ -27,11 +27,12 @@ def is_calculation_converged(detailed_out_file):
     except:
         return False
 
-def process_single_calculation(calc_dir):
-    """Extract data from a single calculation directory"""
+def process_single_calculation(args):
+    calc_dir, base_dir = args
     try:
         calc_dir = Path(calc_dir)
-        mol_id = calc_dir.name
+        base_dir = Path(base_dir)
+        mol_id = str(calc_dir.relative_to(base_dir))
 
         detailed_out = calc_dir / "detailed.out"
         if not is_calculation_converged(detailed_out):
@@ -40,7 +41,9 @@ def process_single_calculation(calc_dir):
         gen_file = calc_dir / "geometry.gen"
         if not gen_file.exists():
             gen_file = calc_dir / "geo_end.gen"
-
+        if not gen_file.exists():
+            gen_file = calc_dir / "geo.gen"
+            
         charges_file = calc_dir / "charges.dat"
 
         if not gen_file.exists() or not charges_file.exists():
@@ -176,7 +179,7 @@ def main():
 
     # Process in parallel
     with Pool(processes=num_processes) as pool:
-        results = pool.map(process_single_calculation, calc_dirs)
+        results = pool.map(process_single_calculation, [(d, calc_base_dir) for d in calc_dirs])
 
     # Filter out None results
     valid_results = [r for r in results if r is not None]
