@@ -19,22 +19,22 @@ def run_single_dftb_calculation(calc_info):
     calc_dir, mol_id = calc_info
 
     try:
-        # Run DFTB+ calculation
+        t0 = time.time()
         result = subprocess.run(["dftb+"], cwd=calc_dir,
                             capture_output=True, text=True, timeout=None)
+        elapsed = time.time() - t0
 
         if result.returncode == 0:
-            return f"SUCCESS: mol_{mol_id}"
+            return f"SUCCESS: {calc_dir} ({elapsed:.2f}s)"
         else:
-            # Save error log
             with open(os.path.join(calc_dir, "error.log"), 'w') as f:
                 f.write(result.stderr)
-            return f"FAILED: mol_{mol_id}"
+            return f"FAILED: {calc_dir} ({elapsed:.2f}s)"
 
     except subprocess.TimeoutExpired:
-        return f"TIMEOUT: mol_{mol_id}"
+        return f"TIMEOUT: {calc_dir}"
     except Exception as e:
-        return f"ERROR: mol_{mol_id} - {str(e)}"
+        return f"ERROR: {calc_dir} - {str(e)}"
 
 
 def run_parallel_dftb_calculations(dftb_dir, molecular_results, num_processes=71):
@@ -90,10 +90,14 @@ def run_parallel_dftb_calculations(dftb_dir, molecular_results, num_processes=71
         f.write(f"Timeouts: {timeouts}\n")
         f.write(f"Errors: {errors}\n")
         f.write(f"Runtime: {elapsed/60:.1f} minutes\n")
-        f.write(f"Average rate: {total_calcs/elapsed:.1f} calc/s\n\n")
+        f.write(f"Average rate: {total_calcs/elapsed:.1f} calc/s\n")
+
+        f.write(f"\nAll calculations:\n")
+        for result in sorted(results):
+            f.write(f"  {result}\n")
 
         if failed_results:
-            f.write(f"Failed calculations ({len(failed_results)}):\n")
+            f.write(f"\nFailed calculations ({len(failed_results)}):\n")
             for result in failed_results:
                 f.write(f"  {result}\n")
 
@@ -144,7 +148,7 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description='Run batched DFTB+ calculations with ML initial charges')
-    parser.add_argument('--config', '-c', required=True,
+    parser.add_argument('config',
                     help='Path to JSON config file')
     parser.add_argument('--num-processes', '-p', type=int,
                     help='Number of processes for parallelization (overrides config)')

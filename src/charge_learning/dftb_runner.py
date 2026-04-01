@@ -6,20 +6,22 @@ from multiprocessing import Pool
 _DFTB_EXE = 'dftb+'
 
 def run_single_calculation(calc_dir: str) -> str:
-    calc_id = os.path.basename(calc_dir)
+    calc_id = calc_dir
 
     try:
         os.makedirs(calc_dir, exist_ok=True)
 
+        t0 = time.time()
         result = subprocess.run([_DFTB_EXE], cwd=calc_dir,
                               capture_output=True, text=True, timeout=None)
+        elapsed = time.time() - t0
 
         if result.returncode == 0:
-            return f"SUCCESS: {calc_id}"
+            return f"SUCCESS: {calc_id} ({elapsed:.2f}s)"
         else:
             with open(os.path.join(calc_dir, "error.log"), 'w') as f:
                 f.write(result.stderr)
-            return f"FAILED: {calc_id}"
+            return f"FAILED: {calc_id} ({elapsed:.2f}s)"
 
     except subprocess.TimeoutExpired:
         return f"TIMEOUT: {calc_id}"
@@ -47,7 +49,7 @@ def run_parallel_calculations(calc_dirs: list[str], num_processes: int,
     start_time = time.time()
 
     with Pool(processes=num_processes) as pool:
-        results = pool.map(run_single_calculation, calc_dirs)
+        results = pool.map(run_single_calculation, calc_dirs, chunksize=1)
 
     successful_results = [r for r in results if r.startswith("SUCCESS")]
     failed_results = [r for r in results if not r.startswith("SUCCESS") and not r.startswith("SKIP")]
@@ -103,6 +105,10 @@ def write_summary(results: dict, output_file: str):
         f.write(f"Skipped: {skipped}\n")
         f.write(f"Runtime: {elapsed/3600:.2f} hours\n")
         f.write(f"Average rate: {total_calcs/elapsed:.1f} calc/s\n")
+
+        f.write(f"\nAll calculations:\n")
+        for result in sorted(results['results']):
+            f.write(f"  {result}\n")
 
         if failed_results:
             f.write(f"\nFailed calculations ({len(failed_results)}):\n")
