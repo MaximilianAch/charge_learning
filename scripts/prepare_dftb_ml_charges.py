@@ -345,7 +345,7 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description='Combine ML predictions and prepare DFTB+ input files')
-    parser.add_argument('--config', '-c', required=True,
+    parser.add_argument('config',
                     help='Path to JSON config file')
     parser.add_argument('--skip-input-generation', action='store_true',
                     help='Skip DFTB+ input generation (only combine predictions)')
@@ -401,7 +401,7 @@ def main():
 
     if create_inputs:
         print(f"\nTo run DFTB+ calculations, use:")
-        print(f"  python run_ml_dftb_parallel.py --config {args.config}")
+        print(f"  uv run scripts/run_ml_dftb_parallel.py {args.config}")
 
 
 if __name__ == "__main__":
