@@ -185,7 +185,7 @@ def load_data(config: TrainingConfig):
         'test': (X_coords_test, X_elements_test, y_charges_test, n_atoms_test)
     }
 
-def calculate_soap_features(atoms_list, n_atoms_list, config: TrainingConfig):
+def calculate_soap_features(atoms_list, n_atoms_list, config: TrainingConfig, elements_list=None, target_element=None):
     print("Setting up SOAP descriptor...")
     soap_desc = SOAP(
         species=config.dataset.species,
@@ -194,14 +194,21 @@ def calculate_soap_features(atoms_list, n_atoms_list, config: TrainingConfig):
         l_max=config.soap.l_max
     )
 
+    filter_centers = elements_list is not None and target_element is not None
     print(f"Calculating SOAP features using parallel processing (n_jobs={config.soap.n_jobs})...")
+    if filter_centers:
+        print(f"Computing centers only for {target_element} atoms...")
 
     centers_list = []
     valid_atoms = []
 
     for i, (atoms, n_atom) in enumerate(zip(atoms_list, n_atoms_list)):
         if n_atom > 0:
-            centers_list.append(list(range(n_atom)))
+            if filter_centers:
+                centers = [j for j, elem in enumerate(elements_list[i][:n_atom]) if elem == target_element]
+            else:
+                centers = list(range(n_atom))
+            centers_list.append(centers)
             valid_atoms.append(atoms)
 
     print(f"Processing {len(valid_atoms)} valid molecules...")
@@ -429,11 +436,13 @@ def extract_element_features_and_targets(soap_features, elements_list, charges_l
 
         mol_soap = soap_features[mol_idx]
 
-        for atom_idx, (element, charge) in enumerate(zip(valid_elements, valid_charges)):
+        target_row = 0
+        for element, charge in zip(valid_elements, valid_charges):
             if element == target_element:
-                X_features.append(mol_soap[atom_idx])
+                X_features.append(mol_soap[target_row])
                 y_targets.append(charge)
                 molecule_indices.append(mol_idx)
+                target_row += 1
 
     return np.array(X_features), np.array(y_targets), np.array(molecule_indices)
 
@@ -474,11 +483,11 @@ def prepare_training_data(config: TrainingConfig) -> PreparedTrainingData:
     atoms_val = convert_to_ase_atoms(X_coords_val_filt, X_elements_val_filt, config.dataset.species)
 
     print("\n=== Calculating SOAP features ===")
-    soap_train = calculate_soap_features(atoms_train, n_atoms_train_filt, config)
+    soap_train = calculate_soap_features(atoms_train, n_atoms_train_filt, config, X_elements_train_filt, config.target_element)
     print(f"Training SOAP calculation complete.")
     print_memory_usage("after training SOAP")
 
-    soap_val = calculate_soap_features(atoms_val, n_atoms_val_filt, config)
+    soap_val = calculate_soap_features(atoms_val, n_atoms_val_filt, config, X_elements_val_filt, config.target_element)
     print(f"Validation SOAP calculation complete.")
     print_memory_usage("after validation SOAP")
 
@@ -793,7 +802,7 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
                 test_filtered['coordinates'], test_filtered['elements'], data.config.dataset.species
             )
 
-            soap_test = calculate_soap_features(atoms_test, test_filtered['n_atoms'], data.config)
+            soap_test = calculate_soap_features(atoms_test, test_filtered['n_atoms'], data.config, test_filtered['elements'], data.config.target_element)
             print(f"Test SOAP calculation complete.")
 
             X_test, y_test, _ = extract_element_features_and_targets(
@@ -842,6 +851,24 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
 
     print(f"\n{data.config.target_element}-based charge prediction model trained successfully!")
 
+    plot_dir = os.path.join(data.config.output_dir, 'plots')
+    os.makedirs(plot_dir, exist_ok=True)
+
+    val_pred_data = {
+        'element': data.config.target_element,
+        'dataset': data.config.dataset.name,
+        'descriptor': descriptor,
+        'model_type': model_type,
+        'val_mae': result.val_mae,
+        'val_rmse': result.val_rmse,
+        'y_true': data.y_val.tolist(),
+        'y_pred': result.y_pred_val.tolist(),
+    }
+    val_pred_filename = os.path.join(plot_dir, f'predictions_{data.config.target_element}_{data.config.dataset.name}.json')
+    with open(val_pred_filename, 'w') as f:
+        json.dump(val_pred_data, f)
+    print(f"Validation predictions saved to: {val_pred_filename}")
+
     print(f"\n=== Creating {data.config.target_element}-specific Prediction Plot ===")
     plt.figure(figsize=(10, 8))
 
@@ -878,8 +905,6 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     plt.gca().set_aspect('equal', adjustable='box')
     plt.tight_layout()
 
-    plot_dir = os.path.join(data.config.output_dir, 'plots')
-    os.makedirs(plot_dir, exist_ok=True)
     plot_filename = os.path.join(plot_dir, f'predictions_{data.config.target_element}_{data.config.dataset.name}.png')
 
     plt.savefig(plot_filename, dpi=300, bbox_inches='tight')
@@ -1311,30 +1336,30 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
             os.makedirs(model_dir, exist_ok=True)
             model_filename = os.path.join(model_dir, f'krr_model_{config.target_element}.pkl')
 
-            # with open(model_filename, 'wb') as f:
-            #     pickle.dump({
-            #         'model': result.model,
-            #         'config': config.to_dict(),
-            #         'target_element': config.target_element,
-            #         'hyperparameters': {
-            #             'lambda_reg': result.lambda_reg,
-            #             'sigma': result.sigma,
-            #             'kernel': config.krr.kernel
-            #         },
-            #         'performance': {
-            #             'val_mae': result.val_mae,
-            #             'val_rmse': result.val_rmse
-            #         },
-            #         'training_stats': {
-            #             'n_train_atoms': len(data.y_train),
-            #             'n_val_atoms': len(data.y_val),
-            #             'n_train_molecules': data.n_train_molecules,
-            #             'n_val_molecules': data.n_val_molecules,
-            #             'training_time_seconds': result.training_time
-            #         },
-            #         'is_best_from_grid_search': True
-            #     }, f)
-            # print(f"Best model saved to: {model_filename}")
+            with open(model_filename, 'wb') as f:
+                pickle.dump({
+                    'model': result.model,
+                    'config': config.to_dict(),
+                    'target_element': config.target_element,
+                    'hyperparameters': {
+                        'lambda_reg': result.lambda_reg,
+                        'sigma': result.sigma,
+                        'kernel': config.krr.kernel
+                    },
+                    'performance': {
+                        'val_mae': result.val_mae,
+                        'val_rmse': result.val_rmse
+                    },
+                    'training_stats': {
+                        'n_train_atoms': len(data.y_train),
+                        'n_val_atoms': len(data.y_val),
+                        'n_train_molecules': data.n_train_molecules,
+                        'n_val_molecules': data.n_val_molecules,
+                        'training_time_seconds': result.training_time
+                    },
+                    'is_best_from_grid_search': True
+                }, f)
+            print(f"Best model saved to: {model_filename}")
         else:
             del result.model
             gc.collect()
@@ -1647,29 +1672,29 @@ def train_model_with_grid_search_ace(config: TrainingConfig):
             os.makedirs(model_dir, exist_ok=True)
             model_filename = os.path.join(model_dir, f'ridge_model_{config.target_element}.pkl')
 
-            # with open(model_filename, 'wb') as f:
-            #     pickle.dump({
-            #         'model': result.model,
-            #         'config': config.to_dict(),
-            #         'target_element': config.target_element,
-            #         'hyperparameters': {
-            #             'alpha': result.alpha,
-            #             'fit_intercept': config.ridge.fit_intercept
-            #         },
-            #         'performance': {
-            #             'val_mae': result.val_mae,
-            #             'val_rmse': result.val_rmse
-            #         },
-            #         'training_stats': {
-            #             'n_train_atoms': len(data.y_train),
-            #             'n_val_atoms': len(data.y_val),
-            #             'n_train_molecules': data.n_train_molecules,
-            #             'n_val_molecules': data.n_val_molecules,
-            #             'training_time_seconds': result.training_time
-            #         },
-            #         'is_best_from_grid_search': True
-            #     }, f)
-            # print(f"Best model saved to: {model_filename}")
+            with open(model_filename, 'wb') as f:
+                pickle.dump({
+                    'model': result.model,
+                    'config': config.to_dict(),
+                    'target_element': config.target_element,
+                    'hyperparameters': {
+                        'alpha': result.alpha,
+                        'fit_intercept': config.ridge.fit_intercept
+                    },
+                    'performance': {
+                        'val_mae': result.val_mae,
+                        'val_rmse': result.val_rmse
+                    },
+                    'training_stats': {
+                        'n_train_atoms': len(data.y_train),
+                        'n_val_atoms': len(data.y_val),
+                        'n_train_molecules': data.n_train_molecules,
+                        'n_val_molecules': data.n_val_molecules,
+                        'training_time_seconds': result.training_time
+                    },
+                    'is_best_from_grid_search': True
+                }, f)
+            print(f"Best model saved to: {model_filename}")
         else:
             del result.model
             gc.collect()
