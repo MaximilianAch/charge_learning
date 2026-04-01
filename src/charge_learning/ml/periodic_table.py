@@ -23,5 +23,5 @@ ELEMENT_NAMES = {
 }
 
 NUM_VALENCE_ELECTRONS = {
-    'H': 1, 'Li': 1, 'C': 4, 'N': 5, 'O': 6, 'Ni': 10, 'Cu': 11, 'Zn': 12, 'La': 3, 'Zr': 4
+    'H': 1, 'Li': 1, 'C': 4, 'N': 5, 'O': 6, 'Ni': 10, 'Cu': 11, 'Zn': 12, 'La': 3, 'Zr': 4, 'S': 6
 }

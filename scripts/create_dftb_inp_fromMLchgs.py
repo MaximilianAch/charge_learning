@@ -91,7 +91,7 @@ def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
         f.write('  }\n')
         f.write('  MaxAngularMomentum {\n')
 
-        angular_momentum = {'H': 's', 'C': 'p', 'N': 'p', 'O': 'p'}
+        angular_momentum = {'H': 's', 'C': 'p', 'N': 'p', 'O': 'p', 'S': 'p'}
         for atom in unique_elements:
             if atom in angular_momentum:
                 f.write(f'    {atom} = "{angular_momentum[atom]}"\n')
