@@ -16,6 +16,7 @@ sys.path.insert(0, str(project_root / 'src'))
 
 from charge_learning.ml import get_split_data
 from create_dftb_inp_fromMLchgs import create_dftb_input_from_scratch, create_dftb_input_from_reference
+from create_dftb_inp_fromMBISchgs import create_dftb_input_from_reference_mbis
 
 
 def load_element_predictions(predictions_dir):
@@ -284,6 +285,10 @@ def save_combined_predictions(molecular_results, output_dir, create_dftb_inputs=
                     calc_dir = create_dftb_input_from_scratch(mol_result, mol_result['predicted_charges'], dftb_dir)
                 elif input_mode == 'reference':
                     calc_dir = create_dftb_input_from_reference(
+                        mol_result, mol_result['predicted_charges'], dftb_dir, reference_calcs_dir
+                    )
+                elif input_mode == 'reference_mbis':
+                    calc_dir = create_dftb_input_from_reference_mbis(
                         mol_result, mol_result['predicted_charges'], dftb_dir, reference_calcs_dir
                     )
                 else:
