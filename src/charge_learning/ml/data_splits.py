@@ -197,30 +197,10 @@ def load_splits(splits_path: str) -> Dict:
 
 def get_split_data(data_path: str, splits_path: str, split_name: str) -> Dict:
     splits = load_splits(splits_path)
-    split_mol_ids = splits[split_name]['mol_ids']
 
     data = np.load(data_path, allow_pickle=True)
 
-    dataset_mol_ids = data['mol_ids']
-
-    mol_id_to_index = {mol_id: idx for idx, mol_id in enumerate(dataset_mol_ids)}
-
-    indices = []
-    missing_mol_ids = []
-    for mol_id in split_mol_ids:
-        if mol_id in mol_id_to_index:
-            indices.append(mol_id_to_index[mol_id])
-        else:
-            missing_mol_ids.append(mol_id)
-
-    if missing_mol_ids:
-        print(f"Warning: {len(missing_mol_ids)} molecule IDs from split not found in dataset")
-        if len(missing_mol_ids) <= 5:
-            print(f"Missing IDs: {missing_mol_ids}")
-        else:
-            print(f"First few missing IDs: {missing_mol_ids[:5]}")
-
-    indices = np.array(indices)
+    indices = splits[split_name]['indices']
 
     split_data = {
         'mol_ids': data['mol_ids'][indices],
