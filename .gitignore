@@ -5,13 +5,12 @@
 *.out
 *.log
 *txt
+nohup*.out
 
 # DFTB related
 
 manual.pdf
 dftb_params/
-
-qm9_depr/
 
 # ML models
 *.pkl
@@ -65,3 +64,6 @@ Thumbs.db
 *.temp
 *.bak
 *.backup
+
+# submit scripts and configs
+submit*.sh

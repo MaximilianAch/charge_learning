@@ -76,33 +76,16 @@ def filter_atoms_by_element(coordinates, elements, charges, n_atoms, target_elem
         }
     }
 
-def filter_molecular_data_by_element(molecular_coords, molecular_elements, molecular_charges, molecular_n_atoms, target_element):
-    """
-    Filter entire molecular dataset to keep only molecules containing the target element,
-    but preserve the full molecular context (all atoms in each molecule).
-
-    This is useful when you want to train on molecules that contain the target element
-    but still need the full molecular environment for SOAP descriptors.
-
-    Args:
-        molecular_coords: List of coordinate arrays for each molecule
-        molecular_elements: List of element arrays for each molecule
-        molecular_charges: List of charge arrays for each molecule
-        molecular_n_atoms: Array of number of atoms per molecule
-        target_element: Element symbol to filter for (e.g., 'H', 'C', 'N', 'O')
-
-    Returns:
-        Dictionary with filtered molecular data containing only molecules with target element
-    """
+def filter_molecular_data_by_element(molecular_coords, molecular_elements, molecular_charges, molecular_n_atoms, target_element, lattice_vectors=None):
     filtered_mol_coords = []
     filtered_mol_elements = []
     filtered_mol_charges = []
     filtered_mol_n_atoms = []
+    filtered_lattice_vectors = [] if lattice_vectors is not None else None
 
     molecules_with_element = 0
 
-    for mol_coords, mol_elements, mol_charges, n_atom in zip(molecular_coords, molecular_elements, molecular_charges, molecular_n_atoms):
-        # Check if this molecule contains the target element
+    for i, (mol_coords, mol_elements, mol_charges, n_atom) in enumerate(zip(molecular_coords, molecular_elements, molecular_charges, molecular_n_atoms)):
         valid_elements = mol_elements[:n_atom]
         has_target_element = target_element in valid_elements
 
@@ -112,11 +95,13 @@ def filter_molecular_data_by_element(molecular_coords, molecular_elements, molec
             filtered_mol_elements.append(mol_elements)
             filtered_mol_charges.append(mol_charges)
             filtered_mol_n_atoms.append(n_atom)
+            if filtered_lattice_vectors is not None:
+                filtered_lattice_vectors.append(lattice_vectors[i])
 
     print(f"Molecular filtering results for {target_element}:")
     print(f"  Molecules containing {target_element}: {molecules_with_element}/{len(molecular_coords)} ({100*molecules_with_element/len(molecular_coords):.1f}%)")
 
-    return {
+    result = {
         'coordinates': filtered_mol_coords,
         'elements': filtered_mol_elements,
         'charges': filtered_mol_charges,
@@ -126,6 +111,9 @@ def filter_molecular_data_by_element(molecular_coords, molecular_elements, molec
             'total_molecules': len(molecular_coords)
         }
     }
+    if filtered_lattice_vectors is not None:
+        result['lattice_vectors'] = np.array(filtered_lattice_vectors)
+    return result
 
 def convert_to_ase_atoms_element_specific(coords, elements, target_element):
     """

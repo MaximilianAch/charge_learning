@@ -54,6 +54,7 @@ class PreparedTrainingData:
     train_molecule_indices: np.ndarray
     val_molecule_indices: np.ndarray
     config: TrainingConfig
+    lattice_vectors_test: Optional[np.ndarray] = None
 
 @dataclass
 class ModelResult:
@@ -88,13 +89,15 @@ def print_memory_usage(stage=""):
     print(f"Memory usage {stage}: {memory_mb:.1f} MB")
     return memory_mb
 
-def convert_to_ase_atoms(coords, elements, species):
+def convert_to_ase_atoms(coords, elements, species, lattice_vectors=None):
     atoms_list = []
-    for coord, elem in zip(coords, elements):
+    for i, (coord, elem) in enumerate(zip(coords, elements)):
         atomic_numbers = [ELEMENT_TO_ATOMIC_NUMBER[e] for e in elem]
         atoms = Atoms(numbers=atomic_numbers, positions=coord)
+        if lattice_vectors is not None:
+            atoms.cell = lattice_vectors[i]
+            atoms.pbc = True
         atoms_list.append(atoms)
-
     return atoms_list
 
 def load_data(config: TrainingConfig):
@@ -123,6 +126,10 @@ def load_data(config: TrainingConfig):
         y_charges_test = test_data['all_charges']
         n_atoms_test = test_data['n_atoms']
 
+        lattice_train = train_data.get('all_lattice_vectors')
+        lattice_val = val_data.get('all_lattice_vectors')
+        lattice_test = test_data.get('all_lattice_vectors')
+
     else:
         data = np.load(config.dataset.data_path, allow_pickle=True)
 
@@ -130,6 +137,7 @@ def load_data(config: TrainingConfig):
         X_elements = data['all_elements']
         y_charges = data['all_charges']
         n_atoms = data['n_atoms']
+        all_lattice_vectors = data['all_lattice_vectors'] if 'all_lattice_vectors' in data else None
 
         indices = np.arange(len(X_coords))
         train_ratio, val_ratio, test_ratio = config.dataset.train_val_test_ratio
@@ -156,23 +164,33 @@ def load_data(config: TrainingConfig):
         n_atoms_val = n_atoms[val_idx]
         n_atoms_test = n_atoms[test_idx]
 
+        lattice_train = all_lattice_vectors[train_idx] if all_lattice_vectors is not None else None
+        lattice_val = all_lattice_vectors[val_idx] if all_lattice_vectors is not None else None
+        lattice_test = all_lattice_vectors[test_idx] if all_lattice_vectors is not None else None
+
     if config.subset.train_subset is not None:
         X_coords_train = X_coords_train[:config.subset.train_subset]
         X_elements_train = X_elements_train[:config.subset.train_subset]
         y_charges_train = y_charges_train[:config.subset.train_subset]
         n_atoms_train = n_atoms_train[:config.subset.train_subset]
+        if lattice_train is not None:
+            lattice_train = lattice_train[:config.subset.train_subset]
 
     if config.subset.val_subset is not None:
         X_coords_val = X_coords_val[:config.subset.val_subset]
         X_elements_val = X_elements_val[:config.subset.val_subset]
         y_charges_val = y_charges_val[:config.subset.val_subset]
         n_atoms_val = n_atoms_val[:config.subset.val_subset]
+        if lattice_val is not None:
+            lattice_val = lattice_val[:config.subset.val_subset]
 
     if config.subset.test_subset is not None:
         X_coords_test = X_coords_test[:config.subset.test_subset]
         X_elements_test = X_elements_test[:config.subset.test_subset]
         y_charges_test = y_charges_test[:config.subset.test_subset]
         n_atoms_test = n_atoms_test[:config.subset.test_subset]
+        if lattice_test is not None:
+            lattice_test = lattice_test[:config.subset.test_subset]
 
     print(f"\nSplit sizes:")
     print(f"Train: {len(X_coords_train)} molecules")
@@ -182,7 +200,12 @@ def load_data(config: TrainingConfig):
     return {
         'train': (X_coords_train, X_elements_train, y_charges_train, n_atoms_train),
         'val': (X_coords_val, X_elements_val, y_charges_val, n_atoms_val),
-        'test': (X_coords_test, X_elements_test, y_charges_test, n_atoms_test)
+        'test': (X_coords_test, X_elements_test, y_charges_test, n_atoms_test),
+        'lattice_vectors': {
+            'train': lattice_train,
+            'val': lattice_val,
+            'test': lattice_test
+        }
     }
 
 def calculate_soap_features(atoms_list, n_atoms_list, config: TrainingConfig, elements_list=None, target_element=None):
@@ -191,7 +214,8 @@ def calculate_soap_features(atoms_list, n_atoms_list, config: TrainingConfig, el
         species=config.dataset.species,
         r_cut=config.soap.r_cut,
         n_max=config.soap.n_max,
-        l_max=config.soap.l_max
+        l_max=config.soap.l_max,
+        periodic=config.dataset.periodic
     )
 
     filter_centers = elements_list is not None and target_element is not None
@@ -455,6 +479,11 @@ def prepare_training_data(config: TrainingConfig) -> PreparedTrainingData:
     X_coords_val, X_elements_val, y_charges_val, n_atoms_val = data_splits['val']
     X_coords_test, X_elements_test, y_charges_test, n_atoms_test = data_splits['test']
 
+    lv = data_splits['lattice_vectors'] if config.dataset.periodic else {}
+    lattice_train = lv.get('train')
+    lattice_val = lv.get('val')
+    lattice_test = lv.get('test')
+
     print(f"\n=== Dataset Statistics ===")
     stats = get_element_statistics(X_coords_train, X_elements_train, y_charges_train, n_atoms_train)
     print_element_statistics(stats)
@@ -462,10 +491,12 @@ def prepare_training_data(config: TrainingConfig) -> PreparedTrainingData:
     print(f"\n=== Filtering data for {config.target_element} atoms ===")
 
     train_filtered = filter_molecular_data_by_element(
-        X_coords_train, X_elements_train, y_charges_train, n_atoms_train, config.target_element
+        X_coords_train, X_elements_train, y_charges_train, n_atoms_train, config.target_element,
+        lattice_vectors=lattice_train
     )
     val_filtered = filter_molecular_data_by_element(
-        X_coords_val, X_elements_val, y_charges_val, n_atoms_val, config.target_element
+        X_coords_val, X_elements_val, y_charges_val, n_atoms_val, config.target_element,
+        lattice_vectors=lattice_val
     )
 
     X_coords_train_filt = train_filtered['coordinates']
@@ -479,8 +510,10 @@ def prepare_training_data(config: TrainingConfig) -> PreparedTrainingData:
     n_atoms_val_filt = val_filtered['n_atoms']
 
     print(f"\n=== Converting to ASE Atoms objects ===")
-    atoms_train = convert_to_ase_atoms(X_coords_train_filt, X_elements_train_filt, config.dataset.species)
-    atoms_val = convert_to_ase_atoms(X_coords_val_filt, X_elements_val_filt, config.dataset.species)
+    atoms_train = convert_to_ase_atoms(X_coords_train_filt, X_elements_train_filt, config.dataset.species,
+                                       lattice_vectors=train_filtered.get('lattice_vectors'))
+    atoms_val = convert_to_ase_atoms(X_coords_val_filt, X_elements_val_filt, config.dataset.species,
+                                     lattice_vectors=val_filtered.get('lattice_vectors'))
 
     print("\n=== Calculating SOAP features ===")
     soap_train = calculate_soap_features(atoms_train, n_atoms_train_filt, config, X_elements_train_filt, config.target_element)
@@ -530,7 +563,8 @@ def prepare_training_data(config: TrainingConfig) -> PreparedTrainingData:
         n_val_molecules=n_val_molecules,
         train_molecule_indices=train_mol_indices,
         val_molecule_indices=val_mol_indices,
-        config=config
+        config=config,
+        lattice_vectors_test=lattice_test
     )
 
 def prepare_ace_training_data(config: TrainingConfig) -> PreparedTrainingData:
@@ -779,7 +813,8 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     print(f"\n=== Making predictions on test set ===")
 
     test_filtered = filter_molecular_data_by_element(
-        data.X_coords_test, data.X_elements_test, data.y_charges_test, data.n_atoms_test, data.config.target_element
+        data.X_coords_test, data.X_elements_test, data.y_charges_test, data.n_atoms_test, data.config.target_element,
+        lattice_vectors=data.lattice_vectors_test if data.config.dataset.periodic else None
     )
 
     print(f"Test data filtered: {len(test_filtered['coordinates'])} molecules containing {data.config.target_element}")
@@ -799,7 +834,8 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
             y_test = y_test_full[test_mask]
         else:
             atoms_test = convert_to_ase_atoms(
-                test_filtered['coordinates'], test_filtered['elements'], data.config.dataset.species
+                test_filtered['coordinates'], test_filtered['elements'], data.config.dataset.species,
+                lattice_vectors=test_filtered.get('lattice_vectors')
             )
 
             soap_test = calculate_soap_features(atoms_test, test_filtered['n_atoms'], data.config, test_filtered['elements'], data.config.target_element)

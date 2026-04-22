@@ -7,20 +7,20 @@ from multiprocessing import Pool
 
 num_processes = 71
 
-# ML_DIR = "/home/achmaxim/Research/charge_learning/data/nio/calcs_chgml/calcs_trans3d_w_mio_minsp2_mae_lvl3"
-# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio/"
-# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_histogram_nio_minsp2_mae_lvl3.png"
-# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_data_nio_minsp2_mae_lvl3.txt"
+ML_DIR = "/home/achmaxim/Research/charge_learning/data/nio/calcs_chgml/calcs_trans3d_w_mio_minsp2"
+VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio/"
+OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_nio_minsp2.png"
+OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_nio_minsp2.txt"
 
 # ML_DIR = "/home/achmaxim/Research/charge_learning/data/cuzno/calcs_chgml/calcs_quasinano_minsp2_mae_lvl3"
 # VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/cuzno/dftb_vdw_cuzno_quasinano/"
-# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_histogram_cuzno_minsp2_mae_lvl3.png"
-# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_comparison_data_cuzno_minsp2_mae_lvl3.txt"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_cuzno_minsp2_mae_lvl3.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_cuzno_minsp2_mae_lvl3.txt"
 
-# ML_DIR = "/home/achmaxim/Research/charge_learning/data/llzo/calcs_chgml/calcs_llzo_PTBP_small"
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/llzo/calcs_chgml/calcs_llzo_PTBP"
 # VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/llzo/llzo_calcs_PTBP/"
-# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_llzo_small.png"
-# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_llzo_small.txt"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_llzo.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_llzo.txt"
 
 # ML_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/calcs_chgml/water"
 # VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/water_clusters/water/"
@@ -47,10 +47,31 @@ num_processes = 71
 # OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_solvated_amino_acids_mbis.png"
 # OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_solvated_amino_acids_mbis.txt"
 
-ML_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/calcs_chgml/dipeptides_mbis"
-VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/dipeptides/"
-OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_dipeptides_mbis.png"
-OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_dipeptides_mbis.txt"
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/calcs_chgml/dipeptides_mbis"
+# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/dipeptides/"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_dipeptides_mbis.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_dipeptides_mbis.txt"
+
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/llzo/calcs_chgml/calcs_llzo_PTBP_DFT"
+# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/llzo/llzo_calcs_PTBP/"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_llzo_DFT.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_llzo_DFT.txt"
+
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/calcs_chgml/water_gasteiger"
+# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/water_clusters/water/"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_water_gasteiger.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_water_gasteiger.txt"
+
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/calcs_chgml/solvated_amino_acids_gasteiger"
+# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/solvated_amino_acids/"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_solvated_amino_acids_gasteiger.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_solvated_amino_acids_gasteiger.txt"
+
+# ML_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/calcs_chgml/dipeptides_gasteiger"
+# VANILLA_DIR = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/dipeptides/"
+# OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_histogram_dipeptides_gasteiger.png"
+# OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/output/scc_comparison_data_dipeptides_gasteiger.txt"
+
 
 
 def extract_scc_cycles_single(detailed_out_file):

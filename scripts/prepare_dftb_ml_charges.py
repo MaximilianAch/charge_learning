@@ -16,6 +16,7 @@ sys.path.insert(0, str(project_root / 'src'))
 
 from charge_learning.ml import get_split_data
 from create_dftb_inp_fromMLchgs import create_dftb_input_from_scratch, create_dftb_input_from_reference
+from create_dftb_inp_fromDFTchgs import create_dftb_input_from_reference as create_dftb_input_from_reference_dft
 from create_dftb_inp_fromMBISchgs import create_dftb_input_from_reference_mbis
 
 
@@ -137,6 +138,8 @@ def combine_element_predictions(element_predictions, test_data):
 
                     if 'all_lattice_origins' in test_data and test_data['all_lattice_origins'][test_mol_idx] is not None:
                         mol_result_data['lattice_origin'] = test_data['all_lattice_origins'][test_mol_idx]
+                    elif mol_result_data.get('is_periodic'):
+                        mol_result_data['lattice_origin'] = np.zeros(3)
 
                     if 'all_lattice_vectors' in test_data and test_data['all_lattice_vectors'][test_mol_idx] is not None:
                         mol_result_data['lattice_vectors'] = test_data['all_lattice_vectors'][test_mol_idx]
@@ -289,6 +292,10 @@ def save_combined_predictions(molecular_results, output_dir, create_dftb_inputs=
                     )
                 elif input_mode == 'reference_mbis':
                     calc_dir = create_dftb_input_from_reference_mbis(
+                        mol_result, mol_result['predicted_charges'], dftb_dir, reference_calcs_dir
+                    )
+                elif input_mode == 'reference_dft':
+                    calc_dir = create_dftb_input_from_reference_dft(
                         mol_result, mol_result['predicted_charges'], dftb_dir, reference_calcs_dir
                     )
                 else:

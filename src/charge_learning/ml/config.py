@@ -15,6 +15,7 @@ class DatasetConfig:
     split_dir: Optional[str] = None
     param_label: Optional[str] = None
     train_val_test_ratio: List[float] = field(default_factory=lambda: [0.7, 0.15, 0.15])
+    periodic: bool = False
 
     def __post_init__(self):
         if self.use_predefined_splits:
@@ -225,6 +226,7 @@ class TrainingConfig:
                 'name': self.dataset.name,
                 'data_path': self.dataset.data_path,
                 'species': self.dataset.species,
+                'periodic': self.dataset.periodic,
                 'use_predefined_splits': self.dataset.use_predefined_splits,
                 'splits_path': self.dataset.splits_path,
                 'split_dir': self.dataset.split_dir,
