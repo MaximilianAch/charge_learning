@@ -886,6 +886,8 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
         gc.collect()
 
     print(f"\n{data.config.target_element}-based charge prediction model trained successfully!")
+    returned_test_mae = test_mae if len(test_filtered['coordinates']) > 0 else None
+    returned_test_rmse = test_rmse if len(test_filtered['coordinates']) > 0 else None
 
     plot_dir = os.path.join(data.config.output_dir, 'plots')
     os.makedirs(plot_dir, exist_ok=True)
@@ -897,6 +899,8 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
         'model_type': model_type,
         'val_mae': result.val_mae,
         'val_rmse': result.val_rmse,
+        'test_mae': test_mae if len(test_filtered['coordinates']) > 0 else None,
+        'test_rmse': test_rmse if len(test_filtered['coordinates']) > 0 else None,
         'y_true': data.y_val.tolist(),
         'y_pred': result.y_pred_val.tolist(),
     }
@@ -947,6 +951,8 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     print(f"Plot saved to: {plot_filename}")
 
     plt.close('all')
+
+    return returned_test_mae, returned_test_rmse
 
 def generate_learning_curve(
     data: PreparedTrainingData,
@@ -1095,7 +1101,9 @@ def save_grid_search_summary(
     config: TrainingConfig,
     total_time: float,
     data: PreparedTrainingData,
-    learning_curve_points: Optional[List[LearningCurvePoint]] = None
+    learning_curve_points: Optional[List[LearningCurvePoint]] = None,
+    test_mae: Optional[float] = None,
+    test_rmse: Optional[float] = None
 ):
     summary_dir = os.path.join(config.output_dir, 'grid_search_results')
     os.makedirs(summary_dir, exist_ok=True)
@@ -1122,6 +1130,8 @@ def save_grid_search_summary(
             'sigma': best_result.sigma,
             'val_mae': best_result.val_mae,
             'val_rmse': best_result.val_rmse,
+            'test_mae': test_mae,
+            'test_rmse': test_rmse,
             'training_time_seconds': best_result.training_time
         },
         'timing': {
@@ -1236,6 +1246,9 @@ def save_grid_search_summary(
         f.write(f"  sigma:          {best_result.sigma:.6e}\n")
         f.write(f"  Val MAE:        {best_result.val_mae:.6f}\n")
         f.write(f"  Val RMSE:       {best_result.val_rmse:.6f}\n")
+        if test_mae is not None:
+            f.write(f"  Test MAE:       {test_mae:.6f}\n")
+            f.write(f"  Test RMSE:      {test_rmse:.6f}\n")
         f.write(f"  Training time:  {best_result.training_time:.2f} s\n\n")
 
         f.write(f"All Results (sorted by {metric_name.upper()}):\n")
@@ -1420,15 +1433,16 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
             full_training_data=data
         )
 
-    save_grid_search_summary(results, best_result, config, total_grid_search_time, data, learning_curve_points)
-
     print(f"\n{'='*60}")
     print(f"Evaluating best model on test set")
     print(f"Best hyperparameters: lambda={best_result.lambda_reg:.2e}, sigma={best_result.sigma:.2e}")
     print(f"Best validation {metric_name.upper()}: {best_metric:.4f}")
     print(f"{'='*60}")
 
-    save_model_and_predictions(best_result, data, is_best=True)
+    test_mae, test_rmse = save_model_and_predictions(best_result, data, is_best=True)
+
+    save_grid_search_summary(results, best_result, config, total_grid_search_time, data, learning_curve_points,
+                             test_mae=test_mae, test_rmse=test_rmse)
 
     print(f"\n{'='*60}")
     print(f"Grid search complete!")
@@ -1511,7 +1525,9 @@ def save_grid_search_summary_ridge(
     config: TrainingConfig,
     total_time: float,
     data: PreparedTrainingData,
-    learning_curve_points: Optional[List[LearningCurvePoint]] = None
+    learning_curve_points: Optional[List[LearningCurvePoint]] = None,
+    test_mae: Optional[float] = None,
+    test_rmse: Optional[float] = None
 ):
     summary_dir = os.path.join(config.output_dir, 'grid_search_results')
     os.makedirs(summary_dir, exist_ok=True)
@@ -1540,6 +1556,8 @@ def save_grid_search_summary_ridge(
             'alpha': best_result.alpha,
             'val_mae': best_result.val_mae,
             'val_rmse': best_result.val_rmse,
+            'test_mae': test_mae,
+            'test_rmse': test_rmse,
             'training_time_seconds': best_result.training_time
         },
         'timing': {
@@ -1600,6 +1618,9 @@ def save_grid_search_summary_ridge(
         f.write(f"  alpha: {best_result.alpha:.2e}\n")
         f.write(f"  Validation MAE: {best_result.val_mae:.6f}\n")
         f.write(f"  Validation RMSE: {best_result.val_rmse:.6f}\n")
+        if test_mae is not None:
+            f.write(f"  Test MAE: {test_mae:.6f}\n")
+            f.write(f"  Test RMSE: {test_rmse:.6f}\n")
         f.write(f"  Training time: {best_result.training_time:.2f}s\n\n")
         f.write(f"Total Training Time: {summary_data['timing']['total_training_time_formatted']}\n\n")
         f.write(f"All Grid Search Results:\n")
@@ -1754,15 +1775,16 @@ def train_model_with_grid_search_ace(config: TrainingConfig):
             full_training_data=data
         )
 
-    save_grid_search_summary_ridge(results, best_result, config, total_grid_search_time, data, learning_curve_points)
-
     print(f"\n{'='*60}")
     print(f"Evaluating best model on test set")
     print(f"Best hyperparameter: alpha={best_result.alpha:.2e}")
     print(f"Best validation {metric_name.upper()}: {best_metric:.4f}")
     print(f"{'='*60}")
 
-    save_model_and_predictions(best_result, data, is_best=True)
+    test_mae, test_rmse = save_model_and_predictions(best_result, data, is_best=True)
+
+    save_grid_search_summary_ridge(results, best_result, config, total_grid_search_time, data, learning_curve_points,
+                                   test_mae=test_mae, test_rmse=test_rmse)
 
     print(f"\n{'='*60}")
     print(f"Grid search complete!")
