@@ -12,9 +12,10 @@ class DatasetConfig:
     species: List[str]
     use_predefined_splits: bool = False
     splits_path: Optional[str] = None
+    cv_splits_path: Optional[str] = None
     split_dir: Optional[str] = None
     param_label: Optional[str] = None
-    train_val_test_ratio: List[float] = field(default_factory=lambda: [0.7, 0.15, 0.15])
+    train_val_test_ratio: Optional[List[float]] = None
     periodic: bool = False
 
     def __post_init__(self):
@@ -138,6 +139,8 @@ class TrainingConfig:
     subset: Union[SubsetConfig, List[SubsetConfig]] = field(default_factory=SubsetConfig)
     learning_curve: LearningCurveConfig = field(default_factory=LearningCurveConfig)
     seed: int = 42
+    skip_test_eval: bool = False
+    save_model: bool = True
 
     def __post_init__(self):
         if self.descriptor_type not in ['soap', 'ace']:
@@ -195,7 +198,8 @@ class TrainingConfig:
             ridge=ridge,
             subset=subset,
             learning_curve=learning_curve,
-            seed=config_dict.get('seed', 42)
+            seed=config_dict.get('seed', 42),
+            save_model=config_dict.get('save_model', True)
         )
 
     @classmethod
@@ -229,6 +233,7 @@ class TrainingConfig:
                 'periodic': self.dataset.periodic,
                 'use_predefined_splits': self.dataset.use_predefined_splits,
                 'splits_path': self.dataset.splits_path,
+                'cv_splits_path': self.dataset.cv_splits_path,
                 'split_dir': self.dataset.split_dir,
                 'param_label': self.dataset.param_label,
                 'train_val_test_ratio': self.dataset.train_val_test_ratio
@@ -241,7 +246,8 @@ class TrainingConfig:
                 'enabled': self.learning_curve.enabled,
                 'train_sizes': self.learning_curve.train_sizes
             },
-            'seed': self.seed
+            'seed': self.seed,
+            'save_model': self.save_model
         }
 
         if self.soap is not None:

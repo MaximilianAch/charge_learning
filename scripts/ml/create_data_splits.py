@@ -13,7 +13,7 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root / 'src'))
 
-from charge_learning.ml import create_dataset_splits, create_splits_from_ratios
+from charge_learning.ml import create_dataset_splits, create_splits_from_ratios, create_cv_splits
 
 def create_splits_from_config(config_path: str):
     config_path = Path(config_path)
@@ -92,8 +92,29 @@ def create_splits_from_config(config_path: str):
             split_name=split_name
         )
 
+    elif 'n_cv_splits' in config:
+        n_splits = config['n_cv_splits']
+        test_ratio = config.get('test_ratio', 0.20)
+
+        print(f"  n_cv_splits: {n_splits}, test_ratio: {test_ratio}")
+        if exclude_elements:
+            print(f"  Excluding: {exclude_elements}")
+        if min_species is not None:
+            print(f"  Min species: {min_species}")
+
+        create_cv_splits(
+            data_path=data_path,
+            output_dir=output_dir,
+            n_splits=n_splits,
+            test_ratio=test_ratio,
+            random_seed=random_seed,
+            exclude_elements=exclude_elements,
+            min_species=min_species,
+            split_name=split_name,
+        )
+
     else:
-        print("ERROR: Config must specify either train_size/val_size/test_size or train_ratio/val_ratio/test_ratio")
+        print("ERROR: Config must specify either train_size/val_size/test_size, train_ratio/val_ratio/test_ratio, or n_cv_splits")
         sys.exit(1)
 
     print("\n✓ Splits created successfully!")

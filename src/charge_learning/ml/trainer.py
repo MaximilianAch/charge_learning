@@ -22,7 +22,8 @@ from .element_utils import (
     get_element_statistics,
     print_element_statistics
 )
-from .config import TrainingConfig
+from pathlib import Path
+from .config import TrainingConfig, DatasetConfig
 from .data_splits import get_split_data
 from .periodic_table import ELEMENT_TO_ATOMIC_NUMBER, ELEMENT_NAMES
 
@@ -139,6 +140,8 @@ def load_data(config: TrainingConfig):
         n_atoms = data['n_atoms']
         all_lattice_vectors = data['all_lattice_vectors'] if 'all_lattice_vectors' in data else None
 
+        if config.dataset.train_val_test_ratio is None:
+            raise ValueError("train_val_test_ratio must be set when not using predefined splits")
         indices = np.arange(len(X_coords))
         train_ratio, val_ratio, test_ratio = config.dataset.train_val_test_ratio
 
@@ -810,6 +813,10 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
 
     # print(f"\nModel saved to: {model_filename}")
 
+    if data.config.skip_test_eval:
+        print(f"\n{data.config.target_element}-based charge prediction model trained successfully!")
+        return None, None
+
     print(f"\n=== Making predictions on test set ===")
 
     test_filtered = filter_molecular_data_by_element(
@@ -1379,36 +1386,37 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
             best_metric = current_metric
             best_result = result
             print(f"*** New best model! ({metric_name.upper()}: {best_metric:.4f}) ***")
-            print(f"Saving best model...")
 
-            model_dir = os.path.join(config.output_dir, 'models')
-            os.makedirs(model_dir, exist_ok=True)
-            model_filename = os.path.join(model_dir, f'krr_model_{config.target_element}.pkl')
+            if config.save_model:
+                print(f"Saving best model...")
+                model_dir = os.path.join(config.output_dir, 'models')
+                os.makedirs(model_dir, exist_ok=True)
+                model_filename = os.path.join(model_dir, f'krr_model_{config.target_element}.pkl')
 
-            with open(model_filename, 'wb') as f:
-                pickle.dump({
-                    'model': result.model,
-                    'config': config.to_dict(),
-                    'target_element': config.target_element,
-                    'hyperparameters': {
-                        'lambda_reg': result.lambda_reg,
-                        'sigma': result.sigma,
-                        'kernel': config.krr.kernel
-                    },
-                    'performance': {
-                        'val_mae': result.val_mae,
-                        'val_rmse': result.val_rmse
-                    },
-                    'training_stats': {
-                        'n_train_atoms': len(data.y_train),
-                        'n_val_atoms': len(data.y_val),
-                        'n_train_molecules': data.n_train_molecules,
-                        'n_val_molecules': data.n_val_molecules,
-                        'training_time_seconds': result.training_time
-                    },
-                    'is_best_from_grid_search': True
-                }, f)
-            print(f"Best model saved to: {model_filename}")
+                with open(model_filename, 'wb') as f:
+                    pickle.dump({
+                        'model': result.model,
+                        'config': config.to_dict(),
+                        'target_element': config.target_element,
+                        'hyperparameters': {
+                            'lambda_reg': result.lambda_reg,
+                            'sigma': result.sigma,
+                            'kernel': config.krr.kernel
+                        },
+                        'performance': {
+                            'val_mae': result.val_mae,
+                            'val_rmse': result.val_rmse
+                        },
+                        'training_stats': {
+                            'n_train_atoms': len(data.y_train),
+                            'n_val_atoms': len(data.y_val),
+                            'n_train_molecules': data.n_train_molecules,
+                            'n_val_molecules': data.n_val_molecules,
+                            'training_time_seconds': result.training_time
+                        },
+                        'is_best_from_grid_search': True
+                    }, f)
+                print(f"Best model saved to: {model_filename}")
         else:
             del result.model
             gc.collect()
@@ -1723,35 +1731,36 @@ def train_model_with_grid_search_ace(config: TrainingConfig):
             best_metric = current_metric
             best_result = result
             print(f"*** New best model! ({metric_name.upper()}: {best_metric:.4f}) ***")
-            print(f"Saving best model...")
 
-            model_dir = os.path.join(config.output_dir, 'models')
-            os.makedirs(model_dir, exist_ok=True)
-            model_filename = os.path.join(model_dir, f'ridge_model_{config.target_element}.pkl')
+            if config.save_model:
+                print(f"Saving best model...")
+                model_dir = os.path.join(config.output_dir, 'models')
+                os.makedirs(model_dir, exist_ok=True)
+                model_filename = os.path.join(model_dir, f'ridge_model_{config.target_element}.pkl')
 
-            with open(model_filename, 'wb') as f:
-                pickle.dump({
-                    'model': result.model,
-                    'config': config.to_dict(),
-                    'target_element': config.target_element,
-                    'hyperparameters': {
-                        'alpha': result.alpha,
-                        'fit_intercept': config.ridge.fit_intercept
-                    },
-                    'performance': {
-                        'val_mae': result.val_mae,
-                        'val_rmse': result.val_rmse
-                    },
-                    'training_stats': {
-                        'n_train_atoms': len(data.y_train),
-                        'n_val_atoms': len(data.y_val),
-                        'n_train_molecules': data.n_train_molecules,
-                        'n_val_molecules': data.n_val_molecules,
-                        'training_time_seconds': result.training_time
-                    },
-                    'is_best_from_grid_search': True
-                }, f)
-            print(f"Best model saved to: {model_filename}")
+                with open(model_filename, 'wb') as f:
+                    pickle.dump({
+                        'model': result.model,
+                        'config': config.to_dict(),
+                        'target_element': config.target_element,
+                        'hyperparameters': {
+                            'alpha': result.alpha,
+                            'fit_intercept': config.ridge.fit_intercept
+                        },
+                        'performance': {
+                            'val_mae': result.val_mae,
+                            'val_rmse': result.val_rmse
+                        },
+                        'training_stats': {
+                            'n_train_atoms': len(data.y_train),
+                            'n_val_atoms': len(data.y_val),
+                            'n_train_molecules': data.n_train_molecules,
+                            'n_val_molecules': data.n_val_molecules,
+                            'training_time_seconds': result.training_time
+                        },
+                        'is_best_from_grid_search': True
+                    }, f)
+                print(f"Best model saved to: {model_filename}")
         else:
             del result.model
             gc.collect()
@@ -1804,4 +1813,111 @@ def train_model_with_grid_search_ace(config: TrainingConfig):
 
 def train_model(config: TrainingConfig):
     return train_model_with_grid_search(config)
+
+
+def train_model_cv(config: TrainingConfig):
+    cv_root = Path(config.dataset.cv_splits_path)
+    split_dirs = sorted(d for d in cv_root.iterdir() if d.is_dir() and d.name.startswith("split_"))
+    if not split_dirs:
+        raise FileNotFoundError(f"No split directories found under {cv_root}")
+
+    element = config.target_element
+
+    for split_dir in split_dirs:
+        split_dataset = DatasetConfig(
+            name=config.dataset.name,
+            data_path=config.dataset.data_path,
+            species=config.dataset.species,
+            use_predefined_splits=True,
+            splits_path=str(split_dir),
+            param_label=config.dataset.param_label,
+            train_val_test_ratio=config.dataset.train_val_test_ratio,
+            periodic=config.dataset.periodic,
+            cv_splits_path=None,
+        )
+        split_config = TrainingConfig(
+            dataset=split_dataset,
+            target_element=element,
+            output_dir=os.path.join(config.output_dir, split_dir.name),
+            descriptor_type=config.descriptor_type,
+            soap=config.soap,
+            ace=config.ace,
+            krr=config.krr,
+            ridge=config.ridge,
+            subset=config.subset,
+            learning_curve=config.learning_curve,
+            seed=config.seed,
+            skip_test_eval=True,
+        )
+        train_model(split_config)
+
+    is_ridge = config.descriptor_type == 'ace'
+    per_split = []
+    combined_results = {}
+
+    for split_dir in split_dirs:
+        summary_path = os.path.join(
+            config.output_dir, split_dir.name,
+            'grid_search_results', f'grid_search_summary_{element}.json'
+        )
+        split_entry = {'split': split_dir.name}
+        if os.path.exists(summary_path):
+            with open(summary_path) as f:
+                gs = json.load(f)
+            metric = gs['selection_metric']
+            best = gs['best_hyperparameters']
+            if is_ridge:
+                split_entry['best_alpha'] = best['alpha']
+            else:
+                split_entry['best_lambda_reg'] = best['lambda_reg']
+                split_entry['best_sigma'] = best['sigma']
+            split_entry[f'best_val_{metric}'] = best[f'val_{metric}']
+
+            for r in gs['all_results']:
+                key = r['alpha'] if is_ridge else (r['lambda_reg'], r['sigma'])
+                combined_results.setdefault(key, []).append(r[f'val_{metric}'])
+
+        per_split.append(split_entry)
+
+    recommended_hyperparameters = None
+    if combined_results:
+        best_key = min(combined_results, key=lambda k: float(np.mean(combined_results[k])))
+        best_mean = float(np.mean(combined_results[best_key]))
+        best_std = float(np.std(combined_results[best_key], ddof=1)) if len(combined_results[best_key]) > 1 else 0.0
+        if is_ridge:
+            recommended_hyperparameters = {
+                'alpha': best_key,
+                f'mean_val_{metric}': best_mean,
+                f'std_val_{metric}': best_std,
+                'selection_metric': metric,
+            }
+        else:
+            recommended_hyperparameters = {
+                'lambda_reg': best_key[0],
+                'sigma': best_key[1],
+                f'mean_val_{metric}': best_mean,
+                f'std_val_{metric}': best_std,
+                'selection_metric': metric,
+            }
+
+    cv_results = {
+        'element': element,
+        'dataset': config.dataset.name,
+        'n_splits': len(split_dirs),
+        'per_split': per_split,
+        'recommended_hyperparameters': recommended_hyperparameters,
+    }
+    os.makedirs(config.output_dir, exist_ok=True)
+    cv_json = os.path.join(config.output_dir, f'cv_results_{element}.json')
+    with open(cv_json, 'w') as f:
+        json.dump(cv_results, f, indent=2)
+    if recommended_hyperparameters:
+        if is_ridge:
+            print(f"\nCV {element}: recommended alpha={recommended_hyperparameters['alpha']:.2e} "
+                  f"(mean val {metric}={best_mean:.4f}±{best_std:.4f})")
+        else:
+            print(f"\nCV {element}: recommended lambda={recommended_hyperparameters['lambda_reg']:.2e}, "
+                  f"sigma={recommended_hyperparameters['sigma']:.2e} "
+                  f"(mean val {metric}={best_mean:.4f}±{best_std:.4f})")
+    print(f"CV results saved to: {cv_json}")
 

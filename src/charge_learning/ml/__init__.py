@@ -15,10 +15,11 @@ from .element_utils import (
     get_element_statistics,
     print_element_statistics
 )
-from .trainer import train_model
+from .trainer import train_model, train_model_cv
 from .data_splits import (
     create_dataset_splits,
     create_splits_from_ratios,
+    create_cv_splits,
     load_splits,
     get_split_data
 )
@@ -38,8 +39,10 @@ __all__ = [
     'get_element_statistics',
     'print_element_statistics',
     'train_model',
+    'train_model_cv',
     'create_dataset_splits',
     'create_splits_from_ratios',
+    'create_cv_splits',
     'load_splits',
     'get_split_data'
 ]

@@ -17,7 +17,7 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root / 'src'))
 
-from charge_learning.ml import train_model, TrainingConfig
+from charge_learning.ml import train_model, train_model_cv, TrainingConfig
 
 def main():
     parser = argparse.ArgumentParser(
@@ -83,7 +83,10 @@ See configs/ directory for example configuration files.
                 seed=config.seed
             )
 
-            train_model(element_config)
+            if element_config.dataset.cv_splits_path is not None:
+                train_model_cv(element_config)
+            else:
+                train_model(element_config)
 
             if len(target_elements) > 1 and idx < len(target_elements):
                 print(f"\n{'='*70}")
