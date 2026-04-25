@@ -12,6 +12,7 @@ Usage:
 """
 import argparse
 import sys
+import time
 from pathlib import Path
 
 project_root = Path(__file__).parent.parent.parent
@@ -80,13 +81,19 @@ See configs/ directory for example configuration files.
                 ridge=config.ridge,
                 subset=subset_config,
                 learning_curve=config.learning_curve,
-                seed=config.seed
+                seed=config.seed,
+                save_model=config.save_model,
             )
 
+            element_start = time.time()
             if element_config.dataset.cv_splits_path is not None:
                 train_model_cv(element_config)
             else:
                 train_model(element_config)
+            element_elapsed = time.time() - element_start
+
+            fmt = f"{element_elapsed/60:.2f} min" if element_elapsed > 60 else f"{element_elapsed:.2f} s"
+            print(f"\nTotal training time for {element}: {fmt}")
 
             if len(target_elements) > 1 and idx < len(target_elements):
                 print(f"\n{'='*70}")

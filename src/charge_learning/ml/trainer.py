@@ -1848,6 +1848,7 @@ def train_model_cv(config: TrainingConfig):
             learning_curve=config.learning_curve,
             seed=config.seed,
             skip_test_eval=True,
+            save_model=config.save_model,
         )
         train_model(split_config)
 
