@@ -13,14 +13,12 @@ class CustomKernelRidge:
     """
 
     def __init__(self, lambda_reg=1.0, kernel='rbf', sigma=1.0):
-        self.lambda_reg = lambda_reg  # regularization parameter (λ)
+        self.lambda_reg = lambda_reg
         self.kernel = kernel
-        self.sigma = sigma  # RBF kernel bandwidth parameter (σ)
+        self.sigma = sigma
 
-        # Will be set during fit
         self.X_train = None
-        self.dual_coef_ = None  # α coefficients
-        self.L_ = None  # Cholesky factor
+        self.dual_coef_ = None
 
     def _compute_kernel(self, X, Y=None):
         """Compute kernel matrix K(X, Y)"""
@@ -42,37 +40,31 @@ class CustomKernelRidge:
         4. Solve for α: α = (K_reg)^(-1) @ y using Cholesky solver
         """
         print("Computing kernel matrix...")
-        X = np.array(X)
-        y = np.array(y)
+        X = np.asarray(X)
+        y = np.asarray(y)
 
-        self.X_train = X.copy()
+        self.X_train = X
         n_samples = X.shape[0]
 
-        # Step 1: Compute kernel matrix K(X, X)
         K = self._compute_kernel(X, X)
         print(f"Kernel matrix shape: {K.shape}")
 
-        # Step 2: Add regularization λI
-        K_reg = K + self.lambda_reg * np.eye(n_samples)
+        K.flat[::n_samples + 1] += self.lambda_reg
         print(f"Added regularization (lambda={self.lambda_reg})")
 
-        # Step 3: Cholesky decomposition K_reg = L @ L.T
         print("Performing Cholesky decomposition...")
         try:
-            L = cholesky(K_reg, lower=True)
-            self.L_ = L
+            L = cholesky(K, lower=True, overwrite_a=True)
             print("Cholesky decomposition successful")
         except np.linalg.LinAlgError as e:
             print(f"Cholesky failed: {e}")
             print("Matrix might not be positive definite. Trying with larger regularization...")
-            K_reg = K + (self.lambda_reg * 10) * np.eye(n_samples)
-            L = cholesky(K_reg, lower=True)
-            self.L_ = L
+            K = self._compute_kernel(X, X)
+            K.flat[::n_samples + 1] += self.lambda_reg * 10
+            L = cholesky(K, lower=True, overwrite_a=True)
             print(f"Cholesky successful with increased regularization: {self.lambda_reg * 10}")
 
-        # Step 4: Solve for α using Cholesky solver
         print("Solving for dual coefficients...")
-        # cho_solve efficiently solves (L @ L.T) @ α = y
         self.dual_coef_ = cho_solve((L, True), y)
 
         print("Training completed!")
