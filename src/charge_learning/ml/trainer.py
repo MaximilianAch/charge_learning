@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.colors import LogNorm
 import os
 import pickle
 import gc
@@ -172,12 +173,29 @@ def load_data(config: TrainingConfig):
         lattice_test = all_lattice_vectors[test_idx] if all_lattice_vectors is not None else None
 
     if config.subset.train_subset is not None:
-        X_coords_train = X_coords_train[:config.subset.train_subset]
-        X_elements_train = X_elements_train[:config.subset.train_subset]
-        y_charges_train = y_charges_train[:config.subset.train_subset]
-        n_atoms_train = n_atoms_train[:config.subset.train_subset]
+        rng = np.random.default_rng(config.seed)
+        idx = rng.choice(len(X_coords_train), size=config.subset.train_subset, replace=False)
+        idx.sort()
+        X_coords_train = X_coords_train[idx]
+        X_elements_train = X_elements_train[idx]
+        y_charges_train = y_charges_train[idx]
+        n_atoms_train = n_atoms_train[idx]
         if lattice_train is not None:
-            lattice_train = lattice_train[:config.subset.train_subset]
+            lattice_train = lattice_train[idx]
+    elif config.subset.train_subset_atoms is not None:
+        target_elements = config.target_element if isinstance(config.target_element, list) else [config.target_element]
+        n_target_atoms = np.array([np.sum(np.isin(elems, target_elements)) for elems in X_elements_train])
+        rng = np.random.default_rng(config.seed)
+        shuffled = rng.permutation(len(X_coords_train))
+        cumulative = np.cumsum(n_target_atoms[shuffled])
+        n_mols = int(np.searchsorted(cumulative, config.subset.train_subset_atoms, side='left') + 1)
+        idx = np.sort(shuffled[:n_mols])
+        X_coords_train = X_coords_train[idx]
+        X_elements_train = X_elements_train[idx]
+        y_charges_train = y_charges_train[idx]
+        n_atoms_train = n_atoms_train[idx]
+        if lattice_train is not None:
+            lattice_train = lattice_train[idx]
 
     if config.subset.val_subset is not None:
         X_coords_val = X_coords_val[:config.subset.val_subset]
@@ -917,44 +935,49 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
     print(f"Validation predictions saved to: {val_pred_filename}")
 
     print(f"\n=== Creating {data.config.target_element}-specific Prediction Plot ===")
-    plt.figure(figsize=(10, 8))
+    fig, ax = plt.subplots(figsize=(8, 7))
 
-    n_plot = min(5000, len(data.y_val))
-    if len(data.y_val) > n_plot:
-        plot_indices = np.random.choice(len(data.y_val), n_plot, replace=False)
-        y_true_plot = data.y_val[plot_indices]
-        y_pred_plot = result.y_pred_val[plot_indices]
-    else:
-        y_true_plot = data.y_val
-        y_pred_plot = result.y_pred_val
-
-    plt.scatter(y_true_plot, y_pred_plot, alpha=0.4, s=10, edgecolors='none')
+    y_true_plot = data.y_val
+    y_pred_plot = result.y_pred_val
 
     min_val = min(np.min(y_true_plot), np.min(y_pred_plot))
     max_val = max(np.max(y_true_plot), np.max(y_pred_plot))
     margin = 0.05 * (max_val - min_val)
+    lim = (min_val - margin, max_val + margin)
 
-    line_min = min_val - margin
-    line_max = max_val + margin
-    plt.plot([line_min, line_max], [line_min, line_max], 'r--', linewidth=1, label='Perfect Prediction')
+    bins = 100
+    h, xedges, yedges = np.histogram2d(y_true_plot, y_pred_plot, bins=bins, range=[lim, lim])
+    xidx = np.clip(np.searchsorted(xedges, y_true_plot) - 1, 0, bins - 1)
+    yidx = np.clip(np.searchsorted(yedges, y_pred_plot) - 1, 0, bins - 1)
+    density = h[xidx, yidx]
 
-    plt.xlabel(f'True {data.config.target_element} Charges', fontsize=20)
-    plt.ylabel(f'Predicted {data.config.target_element} Charges', fontsize=20)
+    order = np.argsort(density)
+    sc = ax.scatter(
+        y_true_plot[order], y_pred_plot[order],
+        c=density[order], cmap='viridis', norm=LogNorm(),
+        s=5, edgecolors='none', alpha=0.6,
+    )
+    fig.colorbar(sc, ax=ax, label='Density')
+
+    ax.plot(lim, lim, 'r--', linewidth=1, label='Perfect Prediction')
+
+    ax.set_xlabel(f'True {data.config.target_element} Charge', fontsize=14)
+    ax.set_ylabel(f'Predicted {data.config.target_element} Charge', fontsize=14)
 
     full_element_name = ELEMENT_NAMES.get(data.config.target_element, data.config.target_element)
 
-    plt.title(f'{descriptor} + {model_type.upper()} {full_element_name}\nMAE: {result.val_mae:.4f}, RMSE: {result.val_rmse:.4f}', fontsize=22)
-    plt.legend()
-    plt.grid(True, alpha=0.3)
+    ax.set_title(f'{full_element_name}\nMAE: {result.val_mae:.4f}, RMSE: {result.val_rmse:.4f}', fontsize=15)
+    ax.legend(fontsize=10)
+    ax.grid(True, alpha=0.3)
 
-    plt.xlim(line_min, line_max)
-    plt.ylim(line_min, line_max)
-    plt.gca().set_aspect('equal', adjustable='box')
-    plt.tight_layout()
+    ax.set_xlim(lim)
+    ax.set_ylim(lim)
+    ax.set_aspect('equal', adjustable='box')
+    fig.tight_layout()
 
     plot_filename = os.path.join(plot_dir, f'predictions_{data.config.target_element}_{data.config.dataset.name}.png')
 
-    plt.savefig(plot_filename, dpi=300, bbox_inches='tight')
+    fig.savefig(plot_filename, dpi=300, bbox_inches='tight')
     print(f"Plot saved to: {plot_filename}")
 
     plt.close('all')
@@ -965,24 +988,39 @@ def generate_learning_curve(
     data: PreparedTrainingData,
     best_lambda: float,
     best_sigma: float,
-    train_sizes: List[int]
+    train_sizes: List[int],
+    train_sizes_in_atoms: bool = False,
 ) -> List[LearningCurvePoint]:
     print(f"\n{'='*70}")
     print(f"Generating learning curve with best hyperparameters")
     print(f"lambda_reg={best_lambda:.2e}, sigma={best_sigma:.2e}")
-    print(f"Train sizes (molecules): {train_sizes}")
+    unit = "atoms" if train_sizes_in_atoms else "molecules"
+    print(f"Train sizes ({unit}): {train_sizes}")
     print(f"{'='*70}")
 
     results = []
     unique_molecules = np.unique(data.train_molecule_indices)
     max_molecules = len(unique_molecules)
 
-    for size in sorted(train_sizes):
-        if size > max_molecules:
-            print(f"Warning: Requested train_size {size} molecules exceeds available {max_molecules} molecules, skipping")
-            continue
+    if train_sizes_in_atoms:
+        atoms_per_mol = np.array([
+            np.sum(data.train_molecule_indices == m) for m in unique_molecules
+        ])
+        cumulative_atoms = np.cumsum(atoms_per_mol)
 
-        selected_molecules = unique_molecules[:size]
+    for size in sorted(train_sizes):
+        if train_sizes_in_atoms:
+            n_mols = int(np.searchsorted(cumulative_atoms, size, side='left') + 1)
+            if n_mols > max_molecules:
+                print(f"Warning: Requested train_size {size} atoms exceeds available {cumulative_atoms[-1]} atoms, skipping")
+                continue
+            selected_molecules = unique_molecules[:n_mols]
+        else:
+            if size > max_molecules:
+                print(f"Warning: Requested train_size {size} molecules exceeds available {max_molecules} molecules, skipping")
+                continue
+            selected_molecules = unique_molecules[:size]
+
         atom_mask = np.isin(data.train_molecule_indices, selected_molecules)
 
         X_train_subset = data.X_train[atom_mask]
@@ -1227,9 +1265,10 @@ def save_grid_search_summary(
         f.write("Subset Configuration:\n")
         if isinstance(config.subset, list):
             for idx, subset in enumerate(config.subset):
-                f.write(f"  Element {idx}: train={subset.train_subset}, val={subset.val_subset}, test={subset.test_subset}\n")
+                f.write(f"  Element {idx}: train={subset.train_subset}, train_atoms={subset.train_subset_atoms}, val={subset.val_subset}, test={subset.test_subset}\n")
         else:
             f.write(f"  Train subset: {config.subset.train_subset}\n")
+            f.write(f"  Train subset atoms: {config.subset.train_subset_atoms}\n")
             f.write(f"  Val subset: {config.subset.val_subset}\n")
             f.write(f"  Test subset: {config.subset.test_subset}\n")
         f.write("\n")
@@ -1322,7 +1361,8 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
                 data=data,
                 best_lambda=lambda_reg,
                 best_sigma=sigma,
-                train_sizes=config.learning_curve.train_sizes
+                train_sizes=config.learning_curve.train_sizes,
+                train_sizes_in_atoms=config.learning_curve.train_sizes_in_atoms,
             )
             save_learning_curve(learning_curve_points, config.output_dir, config.target_element)
             plot_learning_curve(
@@ -1429,7 +1469,8 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
             data=data,
             best_lambda=best_result.lambda_reg,
             best_sigma=best_result.sigma,
-            train_sizes=config.learning_curve.train_sizes
+            train_sizes=config.learning_curve.train_sizes,
+            train_sizes_in_atoms=config.learning_curve.train_sizes_in_atoms,
         )
         save_learning_curve(learning_curve_points, config.output_dir, config.target_element)
         plot_learning_curve(
@@ -1471,24 +1512,39 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
 def generate_learning_curve_ridge(
     data: PreparedTrainingData,
     best_alpha: float,
-    train_sizes: List[int]
+    train_sizes: List[int],
+    train_sizes_in_atoms: bool = False,
 ) -> List[LearningCurvePoint]:
     print(f"\n{'='*70}")
     print(f"Generating learning curve with best hyperparameters")
     print(f"alpha={best_alpha:.2e}")
-    print(f"Train sizes (molecules): {train_sizes}")
+    unit = "atoms" if train_sizes_in_atoms else "molecules"
+    print(f"Train sizes ({unit}): {train_sizes}")
     print(f"{'='*70}")
 
     results = []
     unique_molecules = np.unique(data.train_molecule_indices)
     max_molecules = len(unique_molecules)
 
-    for size in sorted(train_sizes):
-        if size > max_molecules:
-            print(f"Warning: Requested train_size {size} molecules exceeds available {max_molecules} molecules, skipping")
-            continue
+    if train_sizes_in_atoms:
+        atoms_per_mol = np.array([
+            np.sum(data.train_molecule_indices == m) for m in unique_molecules
+        ])
+        cumulative_atoms = np.cumsum(atoms_per_mol)
 
-        selected_molecules = unique_molecules[:size]
+    for size in sorted(train_sizes):
+        if train_sizes_in_atoms:
+            n_mols = int(np.searchsorted(cumulative_atoms, size, side='left') + 1)
+            if n_mols > max_molecules:
+                print(f"Warning: Requested train_size {size} atoms exceeds available {cumulative_atoms[-1]} atoms, skipping")
+                continue
+            selected_molecules = unique_molecules[:n_mols]
+        else:
+            if size > max_molecules:
+                print(f"Warning: Requested train_size {size} molecules exceeds available {max_molecules} molecules, skipping")
+                continue
+            selected_molecules = unique_molecules[:size]
+
         atom_mask = np.isin(data.train_molecule_indices, selected_molecules)
 
         X_train_subset = data.X_train[atom_mask]
@@ -1670,7 +1726,8 @@ def train_model_with_grid_search_ace(config: TrainingConfig):
             learning_curve_points = generate_learning_curve_ridge(
                 data=data,
                 best_alpha=alpha,
-                train_sizes=config.learning_curve.train_sizes
+                train_sizes=config.learning_curve.train_sizes,
+                train_sizes_in_atoms=config.learning_curve.train_sizes_in_atoms,
             )
             save_learning_curve(learning_curve_points, config.output_dir, config.target_element)
             plot_learning_curve(

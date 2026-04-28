@@ -111,6 +111,7 @@ class RidgeConfig:
 @dataclass
 class SubsetConfig:
     train_subset: Optional[int] = None
+    train_subset_atoms: Optional[int] = None
     val_subset: Optional[int] = None
     test_subset: Optional[int] = None
 
@@ -118,6 +119,7 @@ class SubsetConfig:
 class LearningCurveConfig:
     enabled: bool = False
     train_sizes: List[int] = field(default_factory=list)
+    train_sizes_in_atoms: bool = False
 
     def __post_init__(self):
         if self.enabled and not self.train_sizes:
@@ -213,6 +215,7 @@ class TrainingConfig:
             subset_dict = [
                 {
                     'train_subset': s.train_subset,
+                    'train_subset_atoms': s.train_subset_atoms,
                     'val_subset': s.val_subset,
                     'test_subset': s.test_subset
                 }
@@ -221,6 +224,7 @@ class TrainingConfig:
         else:
             subset_dict = {
                 'train_subset': self.subset.train_subset,
+                'train_subset_atoms': self.subset.train_subset_atoms,
                 'val_subset': self.subset.val_subset,
                 'test_subset': self.subset.test_subset
             }
