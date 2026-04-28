@@ -70,22 +70,18 @@ class CustomKernelRidge:
         print("Training completed!")
         return self
 
-    def predict(self, X):
-        """
-        Make predictions using the fitted model
-
-        Prediction: f(x) = Σ αᵢ K(xᵢ, x)
-        """
+    def predict(self, X, batch_size=2000):
         if self.dual_coef_ is None:
             raise ValueError("Model not fitted yet. Call fit() first.")
 
         X = np.array(X)
+        n_test = len(X)
+        predictions = np.empty(n_test, dtype=np.float64)
 
-        # Compute kernel between test and training data
-        K_test = self._compute_kernel(X, self.X_train)
-
-        # Predictions: f(x) = K_test @ α
-        predictions = K_test @ self.dual_coef_
+        for start in range(0, n_test, batch_size):
+            end = min(start + batch_size, n_test)
+            K_batch = self._compute_kernel(X[start:end], self.X_train)
+            predictions[start:end] = K_batch @ self.dual_coef_
 
         return predictions
 
