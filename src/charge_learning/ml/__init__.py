@@ -5,7 +5,8 @@ from .config import (
     KRRConfig,
     RidgeConfig,
     SubsetConfig,
-    TrainingConfig
+    TrainingConfig,
+    AdditionalPredConfig,
 )
 from .krr import CustomKernelRidge
 from .element_utils import (
@@ -32,6 +33,7 @@ __all__ = [
     'RidgeConfig',
     'SubsetConfig',
     'TrainingConfig',
+    'AdditionalPredConfig',
     'CustomKernelRidge',
     'filter_atoms_by_element',
     'filter_molecular_data_by_element',

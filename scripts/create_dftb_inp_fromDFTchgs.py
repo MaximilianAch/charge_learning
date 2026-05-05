@@ -3,19 +3,11 @@ import numpy as np
 from pathlib import Path
 import re
 
-NEUTRAL_CHARGES = {'H': 1, 'C': 6, 'N': 7, 'O': 6, 'Li': 3, 'Zn': 20, 'La': 11, 'Zr': 12}  # Valence electrons in ONETEP NCP19 PBE pseudopotentials
-
-
 def _dft_charges_to_initial(elements, predicted_charges):
-    initial_charges = np.array([
-        pred_charge if elem not in NEUTRAL_CHARGES else pred_charge
-        for elem, pred_charge in zip(elements, predicted_charges)
-    ], dtype=float)
-
+    initial_charges = np.array(predicted_charges, dtype=float)
     total_charge = np.sum(initial_charges)
     if abs(total_charge) > 1e-10:
         initial_charges -= total_charge / len(initial_charges)
-
     return initial_charges, total_charge
 
 
@@ -116,7 +108,11 @@ def create_dftb_input_from_reference(mol_data, predicted_charges, output_dir, re
     calc_dir = Path(output_dir) / f"calc_{mol_id}"
     calc_dir.mkdir(parents=True, exist_ok=True)
 
-    ref_calc_dir = Path(reference_calcs_dir) / mol_id
+    ref_calc_dir = Path(reference_calcs_dir) / f"calc_{mol_id}"
+    if not ref_calc_dir.exists():
+        ref_calc_dir = Path(reference_calcs_dir) / str(mol_id)
+    if not ref_calc_dir.exists():
+        ref_calc_dir = Path(reference_calcs_dir) / Path(str(mol_id)).name
     if not ref_calc_dir.exists():
         raise ValueError(f"Reference calculation directory not found: {ref_calc_dir}")
 

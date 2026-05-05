@@ -25,7 +25,7 @@ from .element_utils import (
 )
 from pathlib import Path
 from .config import TrainingConfig, DatasetConfig
-from .data_splits import get_split_data
+from .data_splits import get_split_data, load_splits
 from .periodic_table import ELEMENT_TO_ATOMIC_NUMBER, ELEMENT_NAMES
 
 try:
@@ -189,7 +189,7 @@ def load_data(config: TrainingConfig):
         shuffled = rng.permutation(len(X_coords_train))
         cumulative = np.cumsum(n_target_atoms[shuffled])
         n_mols = int(np.searchsorted(cumulative, config.subset.train_subset_atoms, side='left') + 1)
-        idx = np.sort(shuffled[:n_mols])
+        idx = shuffled[:n_mols]
         X_coords_train = X_coords_train[idx]
         X_elements_train = X_elements_train[idx]
         y_charges_train = y_charges_train[idx]
@@ -787,6 +787,72 @@ def train_single_ridge_model(
         alpha=alpha
     )
 
+def predict_and_save_additional(model, config: TrainingConfig):
+    if config.additional_pred is None:
+        return
+
+    print(f"\n=== Making predictions on additional structures ({config.target_element}) ===")
+
+    splits = load_splits(config.additional_pred.splits_path)
+    raw = np.load(config.additional_pred.data_path, allow_pickle=True)
+    indices = splits['test']['indices']
+
+    add_coords = raw['all_coordinates'][indices]
+    add_elements = raw['all_elements'][indices]
+    add_charges = raw['all_charges'][indices]
+    add_n_atoms = raw['n_atoms'][indices]
+    add_lattice = raw['all_lattice_vectors'][indices] if 'all_lattice_vectors' in raw else None
+
+    filtered = filter_molecular_data_by_element(
+        add_coords, add_elements, add_charges, add_n_atoms, config.target_element,
+        lattice_vectors=add_lattice if config.dataset.periodic else None
+    )
+
+    if len(filtered['coordinates']) == 0:
+        print(f"No additional structures contain element {config.target_element}, skipping.")
+        return
+
+    atoms_list = convert_to_ase_atoms(
+        filtered['coordinates'], filtered['elements'], config.dataset.species,
+        lattice_vectors=filtered.get('lattice_vectors')
+    )
+
+    soap_feats = calculate_soap_features(
+        atoms_list, filtered['n_atoms'], config, filtered['elements'], config.target_element
+    )
+
+    X_add, y_add, _ = extract_element_features_and_targets(
+        soap_feats, filtered['elements'], filtered['charges'], filtered['n_atoms'], config.target_element
+    )
+
+    y_pred = model.predict(X_add)
+
+    pred_dir = os.path.join(config.output_dir, 'test_predictions')
+    os.makedirs(pred_dir, exist_ok=True)
+    pred_path = os.path.join(pred_dir, f'additional_predictions_{config.target_element}.pkl')
+
+    with open(pred_path, 'wb') as f:
+        pickle.dump({
+            'element': config.target_element,
+            'predictions': y_pred,
+            'reference_charges': y_add,
+            'molecular_data': {
+                'coordinates': filtered['coordinates'],
+                'elements': filtered['elements'],
+                'n_atoms': filtered['n_atoms'],
+            },
+            'source': {
+                'data_path': config.additional_pred.data_path,
+                'splits_path': config.additional_pred.splits_path,
+            },
+        }, f)
+
+    print(f"Additional predictions saved to: {pred_path}")
+
+    del atoms_list, soap_feats, X_add, y_add
+    gc.collect()
+
+
 def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, is_best: bool = True):
     is_ridge = data.config.descriptor_type == 'ace'
     model_type = 'ridge' if is_ridge else 'krr'
@@ -1026,7 +1092,7 @@ def generate_learning_curve(
         X_train_subset = data.X_train[atom_mask]
         y_train_subset = data.y_train[atom_mask]
 
-        n_molecules = size
+        n_molecules = n_mols if train_sizes_in_atoms else size
         n_atoms = len(X_train_subset)
 
         print(f"\nTraining with {n_molecules} molecules ({n_atoms} atoms)...")
@@ -1353,6 +1419,7 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
 
         result = train_single_model(data, lambda_reg, sigma, verbose=True)
         save_model_and_predictions(result, data, is_best=True)
+        predict_and_save_additional(result.model, config)
 
         total_time = time.time() - single_model_start_time
 
@@ -1489,6 +1556,7 @@ def train_model_with_grid_search_soap(config: TrainingConfig):
     print(f"{'='*60}")
 
     test_mae, test_rmse = save_model_and_predictions(best_result, data, is_best=True)
+    predict_and_save_additional(best_result.model, config)
 
     save_grid_search_summary(results, best_result, config, total_grid_search_time, data, learning_curve_points,
                              test_mae=test_mae, test_rmse=test_rmse)
@@ -1550,7 +1618,7 @@ def generate_learning_curve_ridge(
         X_train_subset = data.X_train[atom_mask]
         y_train_subset = data.y_train[atom_mask]
 
-        n_molecules = size
+        n_molecules = n_mols if train_sizes_in_atoms else size
         n_atoms = len(X_train_subset)
 
         print(f"\nTraining with {n_molecules} molecules ({n_atoms} atoms)...")

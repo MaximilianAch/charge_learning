@@ -116,6 +116,11 @@ class SubsetConfig:
     test_subset: Optional[int] = None
 
 @dataclass
+class AdditionalPredConfig:
+    data_path: str
+    splits_path: str
+
+@dataclass
 class LearningCurveConfig:
     enabled: bool = False
     train_sizes: List[int] = field(default_factory=list)
@@ -143,6 +148,7 @@ class TrainingConfig:
     seed: int = 42
     skip_test_eval: bool = False
     save_model: bool = True
+    additional_pred: Optional['AdditionalPredConfig'] = None
 
     def __post_init__(self):
         if self.descriptor_type not in ['soap', 'ace']:
@@ -189,6 +195,9 @@ class TrainingConfig:
 
         learning_curve = LearningCurveConfig(**config_dict.get('learning_curve', {}))
 
+        additional_pred_data = config_dict.get('additional_pred')
+        additional_pred = AdditionalPredConfig(**additional_pred_data) if additional_pred_data else None
+
         return cls(
             dataset=dataset,
             target_element=config_dict['target_element'],
@@ -201,7 +210,8 @@ class TrainingConfig:
             subset=subset,
             learning_curve=learning_curve,
             seed=config_dict.get('seed', 42),
-            save_model=config_dict.get('save_model', True)
+            save_model=config_dict.get('save_model', True),
+            additional_pred=additional_pred,
         )
 
     @classmethod
@@ -253,6 +263,12 @@ class TrainingConfig:
             'seed': self.seed,
             'save_model': self.save_model
         }
+
+        if self.additional_pred is not None:
+            result['additional_pred'] = {
+                'data_path': self.additional_pred.data_path,
+                'splits_path': self.additional_pred.splits_path,
+            }
 
         if self.soap is not None:
             result['soap'] = {

@@ -40,8 +40,11 @@ def create_dftb_input_from_reference_mbis(mol_data, predicted_charges, output_di
     calc_dir = Path(output_dir) / f"calc_{mol_id}"
     calc_dir.mkdir(parents=True, exist_ok=True)
 
-    ref_calc_dir = Path(reference_calcs_dir) / mol_id
-
+    ref_calc_dir = Path(reference_calcs_dir) / f"calc_{mol_id}"
+    if not ref_calc_dir.exists():
+        ref_calc_dir = Path(reference_calcs_dir) / str(mol_id)
+    if not ref_calc_dir.exists():
+        ref_calc_dir = Path(reference_calcs_dir) / Path(str(mol_id)).name
     if not ref_calc_dir.exists():
         raise ValueError(f"Reference calculation directory not found: {ref_calc_dir}")
 
