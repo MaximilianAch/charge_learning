@@ -14,8 +14,8 @@ from charge_learning.config import get_sk_dir
 
 prepare_input_files = False
 
-output_dir = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio"
-num_processes = 71
+output_dir = "/home/achmaxim/Research/charge_learning/data/spice/dftb_calcs/dipeptides_e5_mio/" # enter path
+num_processes = 72
 dftb_exe = "dftb+"
 
 if prepare_input_files:

@@ -6,12 +6,18 @@ This script runs DFTB+ calculations in parallel on molecules with ML-predicted
 initial charges that were prepared by prepare_dftb_ml_charges.py.
 """
 import os
+import sys
 import time
 import pickle
 import json
 import subprocess
 from pathlib import Path
 from multiprocessing import Pool
+
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root / 'src'))
+
+from charge_learning.convergence import is_converged
 
 
 def run_single_dftb_calculation(calc_info):
@@ -48,10 +54,18 @@ def run_parallel_dftb_calculations(dftb_dir, molecular_results, num_processes=71
     """
     # Prepare calculation information
     calc_infos = []
+    skipped = 0
     for mol_result in molecular_results:
-        mol_id = mol_result['mol_id']
+        mol_id = str(mol_result['mol_id']).removeprefix('calc_')
         calc_dir = dftb_dir / f"calc_{mol_id}"
+        detailed_out = calc_dir / "detailed.out"
+        if detailed_out.exists() and is_converged(str(detailed_out)):
+            skipped += 1
+            continue
         calc_infos.append((str(calc_dir), mol_id))
+
+    if skipped > 0:
+        print(f"Skipped {skipped} already converged calculations")
 
     total_calcs = len(calc_infos)
     print(f"Running {total_calcs} DFTB+ calculations using {num_processes} processes...")
