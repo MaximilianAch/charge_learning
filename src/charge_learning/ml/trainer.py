@@ -801,7 +801,13 @@ def predict_and_save_additional(model, config: TrainingConfig):
     add_elements = raw['all_elements'][indices]
     add_charges = raw['all_charges'][indices]
     add_n_atoms = raw['n_atoms'][indices]
+    add_mol_ids = raw['mol_ids'][indices] if 'mol_ids' in raw else None
     add_lattice = raw['all_lattice_vectors'][indices] if 'all_lattice_vectors' in raw else None
+
+    element_mask = np.array([
+        config.target_element in mol_elements[:n]
+        for mol_elements, n in zip(add_elements, add_n_atoms)
+    ])
 
     filtered = filter_molecular_data_by_element(
         add_coords, add_elements, add_charges, add_n_atoms, config.target_element,
@@ -811,6 +817,8 @@ def predict_and_save_additional(model, config: TrainingConfig):
     if len(filtered['coordinates']) == 0:
         print(f"No additional structures contain element {config.target_element}, skipping.")
         return
+
+    filtered_mol_ids = add_mol_ids[element_mask] if add_mol_ids is not None else None
 
     atoms_list = convert_to_ase_atoms(
         filtered['coordinates'], filtered['elements'], config.dataset.species,
@@ -831,16 +839,22 @@ def predict_and_save_additional(model, config: TrainingConfig):
     os.makedirs(pred_dir, exist_ok=True)
     pred_path = os.path.join(pred_dir, f'additional_predictions_{config.target_element}.pkl')
 
+    mol_data_out = {
+        'coordinates': filtered['coordinates'],
+        'elements': filtered['elements'],
+        'n_atoms': filtered['n_atoms'],
+    }
+    if filtered_mol_ids is not None:
+        mol_data_out['mol_ids'] = filtered_mol_ids
+    if filtered.get('lattice_vectors') is not None:
+        mol_data_out['lattice_vectors'] = filtered['lattice_vectors']
+
     with open(pred_path, 'wb') as f:
         pickle.dump({
             'element': config.target_element,
             'predictions': y_pred,
             'reference_charges': y_add,
-            'molecular_data': {
-                'coordinates': filtered['coordinates'],
-                'elements': filtered['elements'],
-                'n_atoms': filtered['n_atoms'],
-            },
+            'molecular_data': mol_data_out,
             'source': {
                 'data_path': config.additional_pred.data_path,
                 'splits_path': config.additional_pred.splits_path,

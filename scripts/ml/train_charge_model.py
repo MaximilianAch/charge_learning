@@ -83,6 +83,7 @@ See configs/ directory for example configuration files.
                 learning_curve=config.learning_curve,
                 seed=config.seed,
                 save_model=config.save_model,
+                additional_pred=config.additional_pred,
             )
 
             element_start = time.time()
