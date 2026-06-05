@@ -335,7 +335,7 @@ def create_batch_scripts(dftb_dir, molecular_results):
         f.write("# Molecule ID -> Calculation Directory mapping\n")
         f.write("# Format: mol_id calc_dir n_atoms total_charge\n")
         for mol_result in molecular_results:
-            mol_id = str(mol_result['mol_id'])
+            mol_id = str(mol_result['mol_id']).removeprefix('calc_')
             calc_dir = f"calc_{mol_id}"
             n_atoms = mol_result['n_atoms']
             total_charge = np.sum(mol_result['predicted_charges'])

@@ -13,7 +13,8 @@ def _dft_charges_to_initial(elements, predicted_charges):
 
 def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
     mol_id = mol_data['mol_id']
-    calc_dir = Path(output_dir) / f"calc_{mol_id}"
+    mol_id_str = str(mol_id).removeprefix('calc_')
+    calc_dir = Path(output_dir) / f"calc_{mol_id_str}"
     calc_dir.mkdir(parents=True, exist_ok=True)
 
     elements = mol_data['elements']
@@ -105,14 +106,17 @@ def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
 
 def create_dftb_input_from_reference(mol_data, predicted_charges, output_dir, reference_calcs_dir):
     mol_id = mol_data['mol_id']
-    calc_dir = Path(output_dir) / f"calc_{mol_id}"
+    mol_id_str = str(mol_id).removeprefix('calc_')
+    calc_dir = Path(output_dir) / f"calc_{mol_id_str}"
     calc_dir.mkdir(parents=True, exist_ok=True)
 
-    ref_calc_dir = Path(reference_calcs_dir) / f"calc_{mol_id}"
+    ref_calc_dir = Path(reference_calcs_dir) / f"calc_{mol_id_str}"
     if not ref_calc_dir.exists():
         ref_calc_dir = Path(reference_calcs_dir) / str(mol_id)
     if not ref_calc_dir.exists():
         ref_calc_dir = Path(reference_calcs_dir) / Path(str(mol_id)).name
+    if not ref_calc_dir.exists():
+        ref_calc_dir = Path(reference_calcs_dir) / f"nio_struct_{mol_id_str}"
     if not ref_calc_dir.exists():
         raise ValueError(f"Reference calculation directory not found: {ref_calc_dir}")
 
