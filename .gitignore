@@ -6,6 +6,8 @@
 *.log
 *txt
 nohup*.out
+scripts/scc_analysis/output/
+scripts/scc_analysis/compare_scc_cycles.py
 
 # DFTB related
 
@@ -67,3 +69,7 @@ Thumbs.db
 
 # submit scripts and configs
 submit*.sh
+
+# other
+latex/
+poster/
