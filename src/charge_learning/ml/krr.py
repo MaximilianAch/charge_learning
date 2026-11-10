@@ -18,6 +18,7 @@ class CustomKernelRidge:
         self.sigma = sigma
 
         self.X_train = None
+        self.X_train_sq_norms = None
         self.dual_coef_ = None
 
     def _compute_kernel(self, X, Y=None):
@@ -40,10 +41,11 @@ class CustomKernelRidge:
         4. Solve for α: α = (K_reg)^(-1) @ y using Cholesky solver
         """
         print("Computing kernel matrix...")
-        X = np.asarray(X)
+        X = np.asarray(X, dtype=np.float64)
         y = np.asarray(y)
 
         self.X_train = X
+        self.X_train_sq_norms = np.einsum('ij,ij->i', X, X)
         n_samples = X.shape[0]
 
         K = self._compute_kernel(X, X)
@@ -70,18 +72,31 @@ class CustomKernelRidge:
         print("Training completed!")
         return self
 
-    def predict(self, X, batch_size=2000):
+    def _kernel_to_train(self, X):
+        sq_norms = np.einsum('ij,ij->i', X, X)
+        if not np.isfinite(sq_norms).all():
+            raise ValueError("Input contains NaN or infinity.")
+        K = X @ self.X_train.T
+        if self.kernel == 'linear':
+            return K
+        K *= -2.0
+        K += sq_norms[:, None]
+        K += self.X_train_sq_norms
+        np.maximum(K, 0.0, out=K)
+        K *= -self.sigma
+        return np.exp(K, out=K)
+
+    def predict(self, X, batch_size=5000):
         if self.dual_coef_ is None:
             raise ValueError("Model not fitted yet. Call fit() first.")
 
-        X = np.array(X)
+        X = np.asarray(X, dtype=np.float64)
         n_test = len(X)
         predictions = np.empty(n_test, dtype=np.float64)
 
         for start in range(0, n_test, batch_size):
             end = min(start + batch_size, n_test)
-            K_batch = self._compute_kernel(X[start:end], self.X_train)
-            predictions[start:end] = K_batch @ self.dual_coef_
+            predictions[start:end] = self._kernel_to_train(X[start:end]) @ self.dual_coef_
 
         return predictions
 
