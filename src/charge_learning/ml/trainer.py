@@ -198,12 +198,15 @@ def load_data(config: TrainingConfig):
             lattice_train = lattice_train[idx]
 
     if config.subset.val_subset is not None:
-        X_coords_val = X_coords_val[:config.subset.val_subset]
-        X_elements_val = X_elements_val[:config.subset.val_subset]
-        y_charges_val = y_charges_val[:config.subset.val_subset]
-        n_atoms_val = n_atoms_val[:config.subset.val_subset]
+        target_elements = config.target_element if isinstance(config.target_element, list) else [config.target_element]
+        has_target = np.array([np.isin(elems, target_elements).any() for elems in X_elements_val], dtype=bool)
+        idx = np.where(has_target)[0][:config.subset.val_subset]
+        X_coords_val = X_coords_val[idx]
+        X_elements_val = X_elements_val[idx]
+        y_charges_val = y_charges_val[idx]
+        n_atoms_val = n_atoms_val[idx]
         if lattice_val is not None:
-            lattice_val = lattice_val[:config.subset.val_subset]
+            lattice_val = lattice_val[idx]
 
     if config.subset.test_subset is not None:
         X_coords_test = X_coords_test[:config.subset.test_subset]
