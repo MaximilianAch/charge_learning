@@ -1,8 +1,29 @@
 #!/usr/bin/env python3
 import numpy as np
+from numba import njit, prange
 from scipy.linalg import cholesky, cho_solve
 from sklearn.metrics.pairwise import rbf_kernel, linear_kernel
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+@njit(parallel=True)
+def _rbf_predict(gram, x_sq, y_sq, gamma, alpha):
+    out = np.empty(gram.shape[0])
+    for i in prange(gram.shape[0]):
+        total = 0.0
+        for j in range(gram.shape[1]):
+            total += alpha[j] * np.exp(-gamma * max(x_sq[i] + y_sq[j] - 2.0 * gram[i, j], 0.0))
+        out[i] = total
+    return out
+
+
+@njit(parallel=True)
+def _gather_columns(X, columns):
+    out = np.empty((X.shape[0], columns.size))
+    for i in prange(X.shape[0]):
+        for j in range(columns.size):
+            out[i, j] = X[i, columns[j]]
+    return out
+
 
 class CustomKernelRidge:
     """
@@ -20,6 +41,8 @@ class CustomKernelRidge:
         self.X_train = None
         self.X_train_sq_norms = None
         self.dual_coef_ = None
+        self._columns_key = None
+        self._X_train_columns = None
 
     def _compute_kernel(self, X, Y=None):
         """Compute kernel matrix K(X, Y)"""
@@ -72,31 +95,38 @@ class CustomKernelRidge:
         print("Training completed!")
         return self
 
-    def _kernel_to_train(self, X):
+    def _train_columns(self, columns):
+        if columns is None:
+            return self.X_train
+        key = columns.tobytes()
+        if key != self._columns_key:
+            self._X_train_columns = None
+            self._X_train_columns = _gather_columns(self.X_train, columns)
+            self._columns_key = key
+        return self._X_train_columns
+
+    def _predict_batch(self, X, X_train):
         sq_norms = np.einsum('ij,ij->i', X, X)
         if not np.isfinite(sq_norms).all():
             raise ValueError("Input contains NaN or infinity.")
-        K = X @ self.X_train.T
+        gram = X @ X_train.T
         if self.kernel == 'linear':
-            return K
-        K *= -2.0
-        K += sq_norms[:, None]
-        K += self.X_train_sq_norms
-        np.maximum(K, 0.0, out=K)
-        K *= -self.sigma
-        return np.exp(K, out=K)
+            return gram @ self.dual_coef_
+        return _rbf_predict(gram, sq_norms, self.X_train_sq_norms, self.sigma, self.dual_coef_)
 
-    def predict(self, X, batch_size=5000):
+    def predict(self, X, batch_size=5000, columns=None):
+        """columns: training-feature columns of X, when all other features of X are exactly zero"""
         if self.dual_coef_ is None:
             raise ValueError("Model not fitted yet. Call fit() first.")
 
         X = np.asarray(X, dtype=np.float64)
         n_test = len(X)
         predictions = np.empty(n_test, dtype=np.float64)
+        X_train = self._train_columns(columns)
 
         for start in range(0, n_test, batch_size):
             end = min(start + batch_size, n_test)
-            predictions[start:end] = self._kernel_to_train(X[start:end]) @ self.dual_coef_
+            predictions[start:end] = self._predict_batch(X[start:end], X_train)
 
         return predictions
 
