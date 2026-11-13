@@ -52,6 +52,8 @@ class KRRConfig:
     sigma: Union[float, List[float]] = 1e-6
     kernel: str = 'rbf'
     selection_metric: str = 'rmse'
+    normalize: bool = True
+    centre: bool = True
 
     def __post_init__(self):
         self._validate_param('lambda_reg', self.lambda_reg)
@@ -294,7 +296,9 @@ class TrainingConfig:
                 'lambda_reg': self.krr.lambda_reg,
                 'sigma': self.krr.sigma,
                 'kernel': self.krr.kernel,
-                'selection_metric': self.krr.selection_metric
+                'selection_metric': self.krr.selection_metric,
+                'normalize': self.krr.normalize,
+                'centre': self.krr.centre
             }
 
         if self.ridge is not None:

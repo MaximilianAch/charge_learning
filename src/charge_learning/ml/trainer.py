@@ -702,10 +702,13 @@ def train_single_model(
         print(f"  lambda_reg: {lambda_reg:.2e}")
         print(f"  sigma: {sigma:.2e}")
         print(f"  kernel: {data.config.krr.kernel}")
+        print(f"  L2-normalised features: {data.config.krr.normalize}")
+        print(f"  centred targets: {data.config.krr.centre}")
 
     start_time = time.time()
 
-    model = CustomKernelRidge(lambda_reg=lambda_reg, kernel=data.config.krr.kernel, sigma=sigma)
+    model = CustomKernelRidge(lambda_reg=lambda_reg, kernel=data.config.krr.kernel, sigma=sigma,
+                              normalize=data.config.krr.normalize, centre=data.config.krr.centre)
     if verbose:
         print("Fitting model using custom Cholesky implementation...")
     model.fit(data.X_train, data.y_train)
@@ -889,7 +892,9 @@ def save_model_and_predictions(result: ModelResult, data: PreparedTrainingData, 
         hyperparameters = {
             'lambda_reg': result.lambda_reg,
             'sigma': result.sigma,
-            'kernel': data.config.krr.kernel
+            'kernel': data.config.krr.kernel,
+            'normalize': data.config.krr.normalize,
+            'centre': data.config.krr.centre
         }
 
     # with open(model_filename, 'wb') as f:
@@ -1115,7 +1120,8 @@ def generate_learning_curve(
         print(f"\nTraining with {n_molecules} molecules ({n_atoms} atoms)...")
 
         start_time = time.time()
-        model = CustomKernelRidge(lambda_reg=best_lambda, kernel=data.config.krr.kernel, sigma=best_sigma)
+        model = CustomKernelRidge(lambda_reg=best_lambda, kernel=data.config.krr.kernel, sigma=best_sigma,
+                                  normalize=data.config.krr.normalize, centre=data.config.krr.centre)
         model.fit(X_train_subset, y_train_subset)
         training_time = time.time() - start_time
 

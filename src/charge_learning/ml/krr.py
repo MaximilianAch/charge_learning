@@ -25,19 +25,28 @@ def _gather_columns(X, columns):
     return out
 
 
+def l2_normalise(X):
+    return X / np.linalg.norm(X, axis=1, keepdims=True)
+
+
 class CustomKernelRidge:
     """
     Custom Kernel Ridge Regression using Cholesky decomposition
 
     Solves: α = (K + λI)^(-1) y
     Where K is the kernel matrix and λ is the regularization parameter
+    normalize: L2-normalise each feature vector (row) before the kernel
+    centre: fit the targets minus their training mean and add the mean back to predictions
     """
 
-    def __init__(self, lambda_reg=1.0, kernel='rbf', sigma=1.0):
+    def __init__(self, lambda_reg=1.0, kernel='rbf', sigma=1.0, normalize=True, centre=True):
         self.lambda_reg = lambda_reg
         self.kernel = kernel
         self.sigma = sigma
+        self.normalize = normalize
+        self.centre = centre
 
+        self.y_mean = 0.0
         self.X_train = None
         self.X_train_sq_norms = None
         self.dual_coef_ = None
@@ -65,7 +74,11 @@ class CustomKernelRidge:
         """
         print("Computing kernel matrix...")
         X = np.asarray(X, dtype=np.float64)
+        if self.normalize:
+            X = l2_normalise(X)
         y = np.asarray(y)
+        self.y_mean = float(y.mean()) if self.centre else 0.0
+        y = y - self.y_mean
 
         self.X_train = X
         self.X_train_sq_norms = np.einsum('ij,ij->i', X, X)
@@ -106,6 +119,8 @@ class CustomKernelRidge:
         return self._X_train_columns
 
     def _predict_batch(self, X, X_train):
+        if self.normalize:
+            X = l2_normalise(X)
         sq_norms = np.einsum('ij,ij->i', X, X)
         if not np.isfinite(sq_norms).all():
             raise ValueError("Input contains NaN or infinity.")
@@ -115,7 +130,7 @@ class CustomKernelRidge:
         return _rbf_predict(gram, sq_norms, self.X_train_sq_norms, self.sigma, self.dual_coef_)
 
     def predict(self, X, batch_size=5000, columns=None):
-        """columns: training-feature columns of X, when all other features of X are exactly zero"""
+        """columns: training-feature columns of X, when all other features of X are exactly zero (normalisation stays exact)"""
         if self.dual_coef_ is None:
             raise ValueError("Model not fitted yet. Call fit() first.")
 
@@ -128,7 +143,7 @@ class CustomKernelRidge:
             end = min(start + batch_size, n_test)
             predictions[start:end] = self._predict_batch(X[start:end], X_train)
 
-        return predictions
+        return predictions + self.y_mean
 
     def score(self, X, y):
         """Compute R² score"""
