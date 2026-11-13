@@ -4,6 +4,7 @@ import time
 from multiprocessing import Pool
 
 _DFTB_EXE = 'dftb+'
+_DFTB_ENV = {**os.environ, 'OMP_NUM_THREADS': '1'}
 
 def run_single_calculation(calc_dir: str) -> str:
     calc_id = calc_dir
@@ -12,7 +13,7 @@ def run_single_calculation(calc_dir: str) -> str:
         os.makedirs(calc_dir, exist_ok=True)
 
         t0 = time.time()
-        result = subprocess.run([_DFTB_EXE], cwd=calc_dir,
+        result = subprocess.run([_DFTB_EXE], cwd=calc_dir, env=_DFTB_ENV,
                               capture_output=True, text=True, timeout=None)
         elapsed = time.time() - t0
 
