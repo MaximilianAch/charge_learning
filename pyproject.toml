@@ -5,8 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "charge-learning"
 version = "0.1.0"
-description = "Add your description here"
+description = "Machine-learned initial charges for faster SCC convergence in DFTB+"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "ase==3.26.0",
