@@ -4,7 +4,7 @@
 *.dat
 *.out
 *.log
-*txt
+*.txt
 nohup*.out
 scripts/scc_analysis/output/
 scripts/scc_analysis/compare_scc_cycles.py
@@ -36,8 +36,6 @@ pip-delete-this-directory.txt
 nosetests.xml
 coverage.xml
 *.cover
-*.log
-.git
 .mypy_cache
 .pytest_cache
 .hypothesis
@@ -70,6 +68,54 @@ Thumbs.db
 # submit scripts and configs
 submit*.sh
 
+# plotting scripts with hardcoded paths
+scripts/plot_*.py
+scripts/charge_extraction/plots/
+
+# charge extraction: only the generic scripts are tracked
+scripts/charge_extraction/*.py
+!scripts/charge_extraction/compare_dft_dftb_charges.py
+!scripts/charge_extraction/compare_dftb_dftb_charges.py
+!scripts/charge_extraction/extract_dftb_charges.py
+scripts/charge_extraction/config_*.json
+
+# untracked one-off scripts
+scripts/create_dipep_common_split.py
+scripts/ml/create_dft_cv_splits.py
+scripts/ml/create_dft_trainval_splits.py
+scripts/ml/create_llzo_dft_splits.py
+scripts/ml/create_spice_dft_splits.py
+scripts/ml/create_trainval_splits.py
+scripts/ml/create_unconverged_dataset.py
+scripts/ml/generate_dft_best_configs.py
+scripts/ml/generate_dftb3_best_configs.py
+scripts/ml/generate_qm9_to_dipep_best_configs.py
+scripts/prepare_dftb_gasteiger_charges.py
+scripts/prepare_dftb_ml_DFTcharges_llzo.py
+scripts/prepare_dftb_qeq_charges.py
+scripts/prepare_dftb_qeq_charges_rm.py
+scripts/prepare_llzo_dftb_calcs.py
+scripts/prepare_llzo_dftb_inputs.py
+scripts/prepare_llzo_dftb_inputs_trainval.py
+scripts/prepare_unconverged_dftb_ml_charges.py
+scripts/run_dftb_rerun.py
+scripts/run_llzo_dftb_trainval.py
+scripts/run_unconverged_dipep_with_ml_charges.py
+scripts/run_unconverged_nio_with_ml_charges.py
+scripts/run_unconverged_qm9_with_ml_charges.py
+scripts/scc_analysis/analyze_cross_param.py
+scripts/scc_analysis/compare_scc_cycles_multi_nio.py
+
+# configs and datasets
+configs/
+data/
+
 # other
 latex/
 poster/
+nohups/
+tmp.*
+*.aux
+*.fls
+*.fdb_latexmk
+*.synctex.gz
