@@ -21,10 +21,13 @@ ANGULAR_MOMENTUM = {
     'Ni': 'd',
 }
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DFTB_PARAMS_DIR = Path(os.environ.get('DFTB_PARAMS_DIR', REPO_ROOT / 'dftb_params'))
+
 SK_DIRS = {
-    '3ob': '/home/achmaxim/Research/charge_learning/dftb_params/3ob/skfiles/',
-    'mio': '/home/achmaxim/Research/charge_learning/dftb_params/mio/skfiles/',
-    'PTBP': '/home/achmaxim/Research/charge_learning/dftb_params/PTBP_skfs/',
+    '3ob': f'{DFTB_PARAMS_DIR}/3ob/skfiles/',
+    'mio': f'{DFTB_PARAMS_DIR}/mio/skfiles/',
+    'PTBP': f'{DFTB_PARAMS_DIR}/PTBP_skfs/',
 }
 
 DEFAULT_NUM_PROCESSES = 71

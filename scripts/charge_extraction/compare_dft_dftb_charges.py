@@ -73,7 +73,7 @@ def main():
         sys.exit(1)
 
     # Paths
-    base_dir = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction"
+    base_dir = Path(__file__).resolve().parent
     param_files = {
         '3ob': f"{base_dir}/npzs/qm9_charges_dataset_3ob.npz",
         'mio': f"{base_dir}/npzs/qm9_charges_dataset_mio.npz",
@@ -81,8 +81,8 @@ def main():
     }
 
     dftb_data_file = param_files[param_label]
-    dft_data_file = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction/npzs/qm9_dft_charges_dataset.npz"
-    output_dir = Path("/home/achmaxim/Research/charge_learning/scripts/charge_extraction")
+    dft_data_file = base_dir / "npzs" / "qm9_dft_charges_dataset.npz"
+    output_dir = base_dir
 
     print("Loading DFTB charges dataset...")
     dftb_data = np.load(dftb_data_file, allow_pickle=True)

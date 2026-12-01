@@ -1,11 +1,12 @@
 
 import numpy as np
 from pathlib import Path
+from charge_learning.config import get_sk_dir
 import re
 from charge_learning.ml.periodic_table import NUM_VALENCE_ELECTRONS
 
 
-def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
+def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir, sk_dir=get_sk_dir('mio')):
     """Create demo DFTB+ input file with ML charges"""
     mol_id = mol_data['mol_id']
     mol_id_str = str(mol_id).removeprefix('calc_')
@@ -81,9 +82,6 @@ def create_dftb_input_from_scratch(mol_data, predicted_charges, output_dir):
         f.write('    }\n')
         f.write('  }\n')
 
-        # sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/3ob/skfiles"
-        sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/mio/skfiles/"
-        # sk_dir = "/home/achmaxim/Research/charge_learning/dftb_params/PTBP_skfs/"
  
         f.write('SlaterKosterFiles = Type2FileNames{\n')
         f.write(f'    Prefix = {sk_dir}\n')

@@ -90,7 +90,7 @@ def main():
         sys.exit(1)
 
     # Paths
-    base_dir = "/home/achmaxim/Research/charge_learning/scripts/charge_extraction"
+    base_dir = Path(__file__).resolve().parent
     param_files = {
         '3ob': f"{base_dir}/npzs/qm9_charges_dataset_3ob.npz",
         'mio': f"{base_dir}/npzs/qm9_charges_dataset_mio.npz",

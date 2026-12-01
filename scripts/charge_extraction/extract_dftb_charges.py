@@ -327,7 +327,6 @@ def main():
 if __name__ == "__main__":
     main()
 
-    # data_dict = process_single_calculation("/home/achmaxim/Research/charge_learning/data/cuzno/dftb_vdw_cuzno_quasinano/scf_zno_cu_transitions_qe_9/")
     # # print(list(data_dict.keys()))
     # for key, value in data_dict.items():
     #     print(key, "\n", value, np.shape(value), "\n")

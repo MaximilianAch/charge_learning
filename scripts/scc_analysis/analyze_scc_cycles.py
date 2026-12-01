@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""
+Usage:
+    uv run python scripts/scc_analysis/analyze_scc_cycles.py <calc_dir> [--output-prefix PREFIX]
+"""
+import argparse
 import re
 import matplotlib.pyplot as plt
 import numpy as np
@@ -6,9 +11,6 @@ from pathlib import Path
 from multiprocessing import Pool
 
 num_processes = 71
-CALC_DIR = "/home/achmaxim/Research/charge_learning/data/nio/nio_calcs_trans3d_w_mio"
-OUTPUT_HISTOGRAM = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_histogram_nio.png"
-OUTPUT_DATA = "/home/achmaxim/Research/charge_learning/scripts/scc_analysis/scc_cycles_data_nio.txt"
 
 def extract_scc_cycles_single(detailed_out_file):
     """Extract the number of SCC cycles and convergence status from a single detailed.out file"""
@@ -35,10 +37,18 @@ def extract_scc_cycles_single(detailed_out_file):
         return None, False, str(detailed_out_file)
 
 def main():
+    parser = argparse.ArgumentParser(description='Histogram of SCC cycles over all */detailed.out files in a directory')
+    parser.add_argument('calc_dir')
+    parser.add_argument('--output-prefix', default='scc_cycles')
+    args = parser.parse_args()
+    calc_dir = args.calc_dir
+    output_histogram = f"{args.output_prefix}_histogram.png"
+    output_data = f"{args.output_prefix}_data.txt"
+
     print("Analyzing SCC cycles from all calculations...")
 
     # Find all detailed.out files
-    detailed_files = list(Path(CALC_DIR).glob("*/detailed.out"))
+    detailed_files = list(Path(calc_dir).glob("*/detailed.out"))
     total_files = len(detailed_files)
 
     print(f"Found {total_files} detailed.out files")
@@ -112,11 +122,11 @@ def main():
         plt.tight_layout()
 
         # Save the plot
-        plt.savefig(OUTPUT_HISTOGRAM, dpi=300, bbox_inches='tight')
-        print(f"\nHistogram saved to: {OUTPUT_HISTOGRAM}")
+        plt.savefig(output_histogram, dpi=300, bbox_inches='tight')
+        print(f"\nHistogram saved to: {output_histogram}")
 
         # Save data to text file
-        with open(OUTPUT_DATA, 'w') as f:
+        with open(output_data, 'w') as f:
             output = f"""SCC Cycles Analysis
 ==================
 
@@ -166,7 +176,7 @@ Std: {np.std(converged_cycles):.2f}
 
             f.write(output)
 
-        print(f"Data saved to: {OUTPUT_DATA}")
+        print(f"Data saved to: {output_data}")
 
         plt.show()
 

@@ -24,7 +24,8 @@ class DatasetConfig:
                 raise ValueError("Either splits_path or split_dir required when use_predefined_splits=True")
             if self.splits_path is None and self.split_dir is not None:
                 if self.name == 'qm9':
-                    base_dir = Path('/home/achmaxim/Research/charge_learning/data/qm9/data_splits')
+                    from charge_learning.config import REPO_ROOT
+                    base_dir = REPO_ROOT / 'data' / 'qm9' / 'data_splits'
                     self.splits_path = str(base_dir / self.split_dir)
                 else:
                     raise ValueError("split_dir is deprecated. Use splits_path instead for non-QM9 datasets")
