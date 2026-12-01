@@ -1,0 +1,11 @@
+{
+  "data_path": "data/mydataset/charges_dftb.npz",
+  "output_dir": "data/mydataset/data_splits",
+  "train_ratio": 0.7,
+  "val_ratio": 0.15,
+  "test_ratio": 0.15,
+  "seed": 42,
+  "exclude_elements": null,
+  "split_name": "example",
+  "min_species": 2
+}

@@ -1,0 +1,18 @@
+{
+  "dataset": {
+    "name": "mydataset",
+    "data_path": "data/mydataset/charges_dftb.npz",
+    "splits_path": "data/mydataset/data_splits/example"
+  },
+  "ml_charges": {
+    "predictions_dir": "data/mydataset/models/soap/test_predictions"
+  },
+  "output": {
+    "calcs_dir": "data/mydataset/calcs_ml_charges"
+  },
+  "input_mode": "reference",
+  "reference_calcs_dir": "data/mydataset/dftb_calcs",
+  "dftb": {
+    "num_processes": 8
+  }
+}

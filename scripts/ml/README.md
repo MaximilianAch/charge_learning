@@ -1,132 +1,74 @@
 # ML Training Scripts
 
-Simple scripts for training SOAP+KRR charge prediction models using JSON configuration files.
+Scripts for creating data splits and training element-specific charge prediction models (SOAP+KRR or ACE+Ridge) from JSON configuration files.
 
-All core logic is in `src/charge_learning/ml/` - these scripts are just thin wrappers for easy command-line usage.
+All core logic is in `src/charge_learning/ml/`. These scripts are thin command-line wrappers.
 
 ## Quick Start
 
 ```bash
-# Train on CuZnO dataset (hydrogen atoms)
-PYENV_VERSION=chg_ml python scripts/ml/train_soap_model.py configs/example_cuzno_H.json
-
-# Train on QM9 dataset (carbon atoms with DFT charges)
-PYENV_VERSION=chg_ml python scripts/ml/train_soap_model.py configs/example_qm9_C_DFT.json
+uv run python scripts/ml/create_data_splits.py examples/splits.json
+uv run python scripts/ml/train_charge_model.py examples/train_soap.json
 ```
 
 ## Scripts
 
-### `train_soap_model.py`
-Main training script that reads parameters from JSON configuration files.
+### `create_data_splits.py`
 
-**Usage:**
+Creates train/validation/test splits for an `.npz` charge dataset.
+
 ```bash
-PYENV_VERSION=chg_ml python scripts/ml/train_soap_model.py <path_to_config.json>
+uv run python scripts/ml/create_data_splits.py <splits_config.json>
 ```
 
-**Examples:**
-```bash
-# Use provided example configs
-python scripts/ml/train_soap_model.py configs/example_cuzno_H.json
-python scripts/ml/train_soap_model.py configs/example_qm9_C_DFT.json
+The config gives either `train_ratio`/`val_ratio`/`test_ratio` or `train_size`/`val_size`/`test_size`, or `n_cv_splits` for cross-validation splits. Optional keys are `seed`, `exclude_elements`, `min_species` and `split_name`. The splits are written to `<output_dir>/<split_name>/`.
 
-# Use custom config
-python scripts/ml/train_soap_model.py my_custom_config.json
+### `train_charge_model.py`
+
+Trains one model per target element and writes test set predictions.
+
+```bash
+uv run python scripts/ml/train_charge_model.py <training_config.json>
 ```
 
-See `configs/README.md` for detailed documentation on configuration file format and parameters
+See `examples/train_soap.json` for the configuration format. When `lambda_reg` and `sigma` are lists, the best combination is selected on the validation set using `selection_metric`.
 
-### `example_train_cuzno.py`
-Example showing programmatic usage for CuZnO dataset.
+### `kill_processes.py`
 
-**Usage:**
-```bash
-PYENV_VERSION=chg_ml python scripts/ml/example_train_cuzno.py
-```
-
-Edit the script to change target element or other parameters.
-
-### `example_train_qm9.py`
-Example showing programmatic usage for QM9 dataset.
-
-**Usage:**
-```bash
-PYENV_VERSION=chg_ml python scripts/ml/example_train_qm9.py
-```
-
-Edit the script to change target element or other parameters.
+Kills leftover joblib/loky worker processes after an interrupted parallel run.
 
 ## Programmatic Usage
 
-You can also use the package directly in your own scripts:
-
 ```python
-from charge_learning.ml import create_cuzno_config, train_model
+from charge_learning.ml import DatasetConfig, TrainingConfig, train_model
 
-# Create configuration
-config = create_cuzno_config(target_element='H')
-
-# Train model
-train_model(config)
-```
-
-Or with custom configuration:
-
-```python
-from charge_learning.ml import (
-    DatasetConfig, SOAPConfig, KRRConfig,
-    TrainingConfig, train_model
-)
-
-# Create custom configuration
 dataset = DatasetConfig(
     name='my_dataset',
-    data_path='/path/to/data.npz',
-    species=['Cu', 'Zn', 'O', 'C', 'H'],
-    use_predefined_splits=False
+    data_path='data/mydataset/charges_dftb.npz',
+    species=['Ni', 'O'],
+    use_predefined_splits=True,
+    splits_path='data/mydataset/data_splits/example',
 )
 
 config = TrainingConfig(
     dataset=dataset,
-    target_element='H',
-    output_dir='/path/to/output'
+    target_element='O',
+    output_dir='data/mydataset/models/soap',
 )
 
-# Train model
 train_model(config)
 ```
 
-## Output Files
+A configuration can also be loaded from JSON with `TrainingConfig.from_json(path)`.
 
-Models are saved to the configured output directory:
+## Output Files
 
 ```
 {output_dir}/
-├── krr_model_{element}.pkl          # Trained model
+├── models/
+│   └── krr_model_{element}.pkl                # Trained model (if save_model is true)
 ├── plots/
-│   └── predictions_{element}_{dataset}.png   # Visualization
+│   └── predictions_{element}_{dataset}.png    # Parity plot
 └── test_predictions/
-    └── test_predictions_{element}.pkl        # Test set predictions
+    └── test_predictions_{element}.pkl         # Test set predictions
 ```
-
-## Adding New Datasets
-
-To add support for a new dataset, create a config helper in `src/charge_learning/ml/config.py`:
-
-```python
-def create_mydataset_config(target_element: str = 'H') -> TrainingConfig:
-    dataset = DatasetConfig(
-        name='mydataset',
-        data_path='/path/to/data.npz',
-        species=['Element1', 'Element2', ...],
-        use_predefined_splits=False
-    )
-
-    return TrainingConfig(
-        dataset=dataset,
-        target_element=target_element,
-        output_dir='/path/to/output'
-    )
-```
-
-Then add it to the script's choices and you're done!

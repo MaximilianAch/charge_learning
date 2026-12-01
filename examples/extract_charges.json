@@ -1,0 +1,5 @@
+{
+  "input_dir": "data/mydataset/dftb_calcs",
+  "output_file": "data/mydataset/charges_dftb.npz",
+  "pattern": "*"
+}
