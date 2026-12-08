@@ -1,6 +1,6 @@
 # ML Training Scripts
 
-Scripts for creating data splits and training element-specific charge prediction models (SOAP+KRR or ACE+Ridge) from JSON configuration files.
+Scripts for creating data splits and training element-specific charge prediction models (SOAP+KRR) from JSON configuration files.
 
 All core logic is in `src/charge_learning/ml/`. These scripts are thin command-line wrappers.
 

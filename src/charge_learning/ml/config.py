@@ -38,16 +38,6 @@ class SOAPConfig:
     n_jobs: int = 70
 
 @dataclass
-class ACEConfig:
-    r_cut: float = 6.0
-    nradmax_by_orders: List[int] = field(default_factory=lambda: [20, 5, 3, 1])
-    lmax_by_orders: List[int] = field(default_factory=lambda: [0, 3, 2, 1])
-    nradbase: int = 10
-    radbase: str = 'ChebPow'
-    radparameters: List[float] = field(default_factory=lambda: [5.25])
-    n_workers: int = 4
-
-@dataclass
 class KRRConfig:
     lambda_reg: Union[float, List[float]] = 1e-6
     sigma: Union[float, List[float]] = 1e-6
@@ -83,35 +73,6 @@ class KRRConfig:
         return list(product(lambda_values, sigma_values))
 
 @dataclass
-class RidgeConfig:
-    alpha: Union[float, List[float]] = 1e-5
-    fit_intercept: bool = False
-    selection_metric: str = 'rmse'
-
-    def __post_init__(self):
-        self._validate_param('alpha', self.alpha)
-        if self.selection_metric.lower() not in ['mae', 'rmse']:
-            raise ValueError(f"selection_metric must be 'mae' or 'rmse', got '{self.selection_metric}'")
-
-    def _validate_param(self, name: str, value: Union[float, List[float]]):
-        if isinstance(value, (int, float)):
-            if value <= 0:
-                raise ValueError(f"{name} must be positive, got {value}")
-        elif isinstance(value, list):
-            if not value:
-                raise ValueError(f"{name} list cannot be empty")
-            if not all(isinstance(v, (int, float)) and v > 0 for v in value):
-                raise ValueError(f"All {name} values must be positive numbers")
-        else:
-            raise TypeError(f"{name} must be float or List[float], got {type(value)}")
-
-    def is_grid_search(self) -> bool:
-        return isinstance(self.alpha, list)
-
-    def get_grid_params(self) -> List[float]:
-        return self.alpha if isinstance(self.alpha, list) else [self.alpha]
-
-@dataclass
 class SubsetConfig:
     train_subset: Optional[int] = None
     train_subset_atoms: Optional[int] = None
@@ -141,11 +102,8 @@ class TrainingConfig:
     dataset: DatasetConfig
     target_element: Union[str, List[str]]
     output_dir: str
-    descriptor_type: str = 'soap'
     soap: Optional[SOAPConfig] = None
-    ace: Optional[ACEConfig] = None
     krr: Optional[KRRConfig] = None
-    ridge: Optional[RidgeConfig] = None
     subset: Union[SubsetConfig, List[SubsetConfig]] = field(default_factory=SubsetConfig)
     learning_curve: LearningCurveConfig = field(default_factory=LearningCurveConfig)
     seed: int = 42
@@ -154,19 +112,10 @@ class TrainingConfig:
     additional_pred: Optional['AdditionalPredConfig'] = None
 
     def __post_init__(self):
-        if self.descriptor_type not in ['soap', 'ace']:
-            raise ValueError(f"descriptor_type must be 'soap' or 'ace', got '{self.descriptor_type}'")
-
-        if self.descriptor_type == 'soap':
-            if self.soap is None:
-                self.soap = SOAPConfig()
-            if self.krr is None:
-                self.krr = KRRConfig()
-        elif self.descriptor_type == 'ace':
-            if self.ace is None:
-                self.ace = ACEConfig()
-            if self.ridge is None:
-                self.ridge = RidgeConfig()
+        if self.soap is None:
+            self.soap = SOAPConfig()
+        if self.krr is None:
+            self.krr = KRRConfig()
 
         target_elements = self.target_element if isinstance(self.target_element, list) else [self.target_element]
         subset_configs = self.subset if isinstance(self.subset, list) else [self.subset]
@@ -183,12 +132,9 @@ class TrainingConfig:
     @classmethod
     def from_dict(cls, config_dict: Dict[str, Any]) -> 'TrainingConfig':
         dataset = DatasetConfig(**config_dict['dataset'])
-        descriptor_type = config_dict.get('descriptor_type', 'soap')
 
         soap = SOAPConfig(**config_dict['soap']) if 'soap' in config_dict else None
-        ace = ACEConfig(**config_dict['ace']) if 'ace' in config_dict else None
         krr = KRRConfig(**config_dict['krr']) if 'krr' in config_dict else None
-        ridge = RidgeConfig(**config_dict['ridge']) if 'ridge' in config_dict else None
 
         subset_data = config_dict.get('subset', {})
         if isinstance(subset_data, list):
@@ -205,11 +151,8 @@ class TrainingConfig:
             dataset=dataset,
             target_element=config_dict['target_element'],
             output_dir=config_dict['output_dir'],
-            descriptor_type=descriptor_type,
             soap=soap,
-            ace=ace,
             krr=krr,
-            ridge=ridge,
             subset=subset,
             learning_curve=learning_curve,
             seed=config_dict.get('seed', 42),
@@ -257,7 +200,6 @@ class TrainingConfig:
             },
             'target_element': self.target_element,
             'output_dir': self.output_dir,
-            'descriptor_type': self.descriptor_type,
             'subset': subset_dict,
             'learning_curve': {
                 'enabled': self.learning_curve.enabled,
@@ -281,17 +223,6 @@ class TrainingConfig:
                 'n_jobs': self.soap.n_jobs
             }
 
-        if self.ace is not None:
-            result['ace'] = {
-                'r_cut': self.ace.r_cut,
-                'nradmax_by_orders': self.ace.nradmax_by_orders,
-                'lmax_by_orders': self.ace.lmax_by_orders,
-                'nradbase': self.ace.nradbase,
-                'radbase': self.ace.radbase,
-                'radparameters': self.ace.radparameters,
-                'n_workers': self.ace.n_workers
-            }
-
         if self.krr is not None:
             result['krr'] = {
                 'lambda_reg': self.krr.lambda_reg,
@@ -300,13 +231,6 @@ class TrainingConfig:
                 'selection_metric': self.krr.selection_metric,
                 'normalize': self.krr.normalize,
                 'centre': self.krr.centre
-            }
-
-        if self.ridge is not None:
-            result['ridge'] = {
-                'alpha': self.ridge.alpha,
-                'fit_intercept': self.ridge.fit_intercept,
-                'selection_metric': self.ridge.selection_metric
             }
 
         return result

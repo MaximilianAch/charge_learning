@@ -1,14 +1,9 @@
 """
-Train SOAP+KRR or ACE+Ridge charge prediction models using JSON configuration.
-
-Supports two descriptor types:
-  - SOAP (Smooth Overlap of Atomic Positions) with Kernel Ridge Regression
-  - ACE (Atomic Cluster Expansion) with Ridge Regression
+Train SOAP+KRR charge prediction models using JSON configuration.
 
 Usage:
     python scripts/ml/train_soap_model.py configs/example_cuzno.json
     python scripts/ml/train_soap_model.py configs/example_qm9_C_DFT.json
-    python scripts/ml/train_soap_model.py configs/example_qm9_H_ACE.json
 """
 import argparse
 import sys
@@ -22,7 +17,7 @@ from charge_learning.ml import train_model, train_model_cv, TrainingConfig
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Train element-specific charge prediction model (SOAP+KRR or ACE+Ridge) from JSON config',
+        description='Train element-specific charge prediction model (SOAP+KRR) from JSON config',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -31,12 +26,6 @@ Examples:
 
   Train on QM9 dataset (SOAP):
     python scripts/ml/train_soap_model.py configs/example_qm9_C_DFT.json
-
-  Train on QM9 dataset (ACE):
-    python scripts/ml/train_soap_model.py configs/example_qm9_H_ACE.json
-
-  Train with grid search (ACE):
-    python scripts/ml/train_soap_model.py configs/example_qm9_H_ACE_grid.json
 
 See configs/ directory for example configuration files.
         """
@@ -74,11 +63,8 @@ See configs/ directory for example configuration files.
                 dataset=config.dataset,
                 target_element=element,
                 output_dir=config.output_dir,
-                descriptor_type=config.descriptor_type,
                 soap=config.soap,
-                ace=config.ace,
                 krr=config.krr,
-                ridge=config.ridge,
                 subset=subset_config,
                 learning_curve=config.learning_curve,
                 seed=config.seed,

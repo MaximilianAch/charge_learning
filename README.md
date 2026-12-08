@@ -1,6 +1,6 @@
 # Charge Learning
 
-Machine learning framework for predicting initial atomic charges in DFTB+ simulations using SOAP descriptors and Kernel Ridge Regression (ACE descriptors with Ridge regression are also supported).
+Machine learning framework for predicting initial atomic charges in DFTB+ simulations using SOAP descriptors and Kernel Ridge Regression.
 
 ## Overview
 
@@ -87,7 +87,7 @@ uv run python scripts/scc_analysis/compare_scc_cycles_cli.py <ml_calcs_dir> <ref
 ```
 charge_learning/
 ├── src/charge_learning/          # Core library
-│   ├── ml/                        # ML training (SOAP/ACE, KRR, data splits)
+│   ├── ml/                        # ML training (SOAP, KRR, data splits)
 │   ├── config.py                  # Slater-Koster paths and DFTB+ defaults
 │   ├── dftb_input.py              # DFTB+ input generation
 │   ├── dftb_runner.py             # DFTB+ execution wrapper
@@ -116,7 +116,6 @@ See `pyproject.toml` for dependencies. Key packages:
 - `dscribe` - SOAP descriptors
 - `scikit-learn` - Kernel Ridge Regression
 - `ase` - Atomic structure handling
-- `pyace`, `tensorpotential` - ACE descriptors
 - `numpy`, `scipy`, `matplotlib`
 
 ## License

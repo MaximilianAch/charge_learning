@@ -16,19 +16,14 @@ dependencies = [
     "ipython>=9.9.0",
     "matplotlib>=3.10.8",
     "numpy==2.3.4",
-    "pyace",
     "scikit-learn>=1.8.0",
     "scipy==1.16.3",
-    "tensorflow>=2.20.0",
-    "tensorpotential",
     "tqdm>=4.66.0",
     "openbabel-wheel>=3.1.1",
+    "psutil>=7.2.2",
+    "numba>=0.63.1",
 ]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 packages = ["charge_learning"]
-
-[tool.uv.sources]
-tensorpotential = { git = "https://github.com/MaximilianAch/TensorPotential.git", branch = "main" }
-pyace = { git = "https://github.com/MaximilianAch/python-ace.git", branch = "main" }

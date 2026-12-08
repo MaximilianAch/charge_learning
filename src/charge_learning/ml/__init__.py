@@ -1,9 +1,7 @@
 from .config import (
     DatasetConfig,
     SOAPConfig,
-    ACEConfig,
     KRRConfig,
-    RidgeConfig,
     SubsetConfig,
     TrainingConfig,
     AdditionalPredConfig,
@@ -28,9 +26,7 @@ from .data_splits import (
 __all__ = [
     'DatasetConfig',
     'SOAPConfig',
-    'ACEConfig',
     'KRRConfig',
-    'RidgeConfig',
     'SubsetConfig',
     'TrainingConfig',
     'AdditionalPredConfig',
